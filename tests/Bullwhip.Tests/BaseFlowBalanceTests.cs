@@ -1,5 +1,5 @@
 using Bullwhip.Core.Chain;
-using Bullwhip.Core.Stats;
+using MathNet.Numerics.Distributions;
 using Bullwhip.Core.Validation;
 using Xunit;
 using Xunit.Abstractions;
@@ -142,10 +142,16 @@ public class BaseFlowBalanceTests
         // P(L ≤ j). At phase i = t mod R the exposure j = i + mR has weight P(L ≤ j) − P(L ≤ j − R); given j,
         // NS ~ N((c − j)·μ + z·σ·√c, σ²·(c²/p + j)) (μ̂ and D(τ, t] use disjoint periods). Ready rate P(NS ≥ 0), backlog
         // E[(−NS)⁺] and on-hand E[NS⁺] follow from the normal loss function. Negative orders have probability below 1e-20
-        // (mean R·μ, standard deviation below 60), so clipping does not enter.
+        // (mean R·μ, standard deviation below 60), so clipping does not enter. Orders are whole units (DECISIONS C91): IP
+        // after τ is S_τ + U with the overshoot U ∈ [0, 1) uniform and independent of μ̂ and of D(τ, t]
+        // (GateA.MeanOverOvershoot), so every NS mean above is raised by U and the expectations are the closed form
+        // averaged over U. Shift against real-valued orders: on-hand +0.450 (R = 4) / +0.476 (R = 8), backlog −0.050 / −0.024,
+        // ready rate +0.0004 / +0.0003; each reference lies between the values at U = 0 and U = 1. Tolerance 4 SE as before.
         const double Z = 1.0;
         double c = Cover(0, r);
-        var (ready, onHand, backlog) = NormalMixtureSplit(r, c, Z);
+        var split = Enumerable.Range(0, 3)
+            .Select(i => GateA.MeanOverOvershoot(u => NormalMixtureSplit(r, c, Z, u)[i]))
+            .ToArray();
         var lag = new KaplanLeadTime(BaseLeadTime.LagPmf());
         var cfg = new ChainConfig
         {
@@ -169,9 +175,9 @@ public class BaseFlowBalanceTests
             measured[2][i] = res.MeanBacklog[0];
         }
 
-        AssertWithinFourStandardErrors($"R={r} ready rate", measured[0], ready);
-        AssertWithinFourStandardErrors($"R={r} on-hand", measured[1], onHand);
-        AssertWithinFourStandardErrors($"R={r} backlog", measured[2], backlog);
+        AssertWithinFourStandardErrors($"R={r} ready rate", measured[0], split[0]);
+        AssertWithinFourStandardErrors($"R={r} on-hand", measured[1], split[1]);
+        AssertWithinFourStandardErrors($"R={r} backlog", measured[2], split[2]);
     }
 
     /// <summary>Cover rule B at equal phases (class remarks): retailer E[L] + R − 1, upstream R·E[⌊(L − 1)/R⌋ + 1].</summary>
@@ -206,8 +212,8 @@ public class BaseFlowBalanceTests
         return residuals;
     }
 
-    /// <summary>Ready rate, mean on-hand and mean backlog of the one-stage chain (test comment).</summary>
-    private static (double Ready, double OnHand, double Backlog) NormalMixtureSplit(int r, double c, double z)
+    /// <summary>Ready rate, mean on-hand and mean backlog of the one-stage chain with IP raised by the overshoot u (test comment).</summary>
+    private static double[] NormalMixtureSplit(int r, double c, double z, double overshoot)
     {
         double ready = 0.0;
         double onHand = 0.0;
@@ -218,17 +224,17 @@ public class BaseFlowBalanceTests
             {
                 int j = i + m * r;
                 double weight = LeadCdf(j) - LeadCdf(j - r);
-                double mean = (c - j) * Mu + z * Sigma * Math.Sqrt(c);
+                double mean = (c - j) * Mu + z * Sigma * Math.Sqrt(c) + overshoot;
                 double sd = Sigma * Math.Sqrt(c * c / P + j);
                 double u = mean / sd;
-                double shortfall = sd * Math.Exp(-0.5 * u * u) / Math.Sqrt(2 * Math.PI) - mean * Normal.Cdf(-u);
-                ready += weight * Normal.Cdf(u) / r;
+                double shortfall = sd * Math.Exp(-0.5 * u * u) / Math.Sqrt(2 * Math.PI) - mean * Normal.CDF(0.0, 1.0, -u);
+                ready += weight * Normal.CDF(0.0, 1.0, u) / r;
                 backlog += weight * shortfall / r;
                 onHand += weight * (mean + shortfall) / r;
             }
         }
 
-        return (ready, onHand, backlog);
+        return new[] { ready, onHand, backlog };
     }
 
     private static double LeadCdf(int j) => j < 0 ? 0.0 : LeadPmf.Take(j + 1).Sum();

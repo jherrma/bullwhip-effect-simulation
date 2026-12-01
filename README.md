@@ -11,7 +11,7 @@ Planung und Begründungen: `bullwhip-effekt/PLAN.md`, Entscheidungen: `bullwhip-
   - `Demand/`: AR(1)-Nachfrage und Nachfragemuster.
   - `Analytic/`: geschlossene Formeln mit Quellen (Chen et al. 2000; Chen, Ryan & Simchi-Levi 2000).
   - `Validation/`: Prüfungen gegen die Literatur (`ChenSingleStageCheck`, `GateA`).
-  - `Rng/`, `Stats/`: SplitMix64 mit Box–Muller, Normalverteilung.
+  - `Rng/`: `RandomStream` (MathNet.Numerics Mersenne Twister, Normalverteilung aus MathNet; DECISIONS C90).
 - `experiments/KSweep`: Studienmodi (`base-kpi`, `countermeasure`, `k-base`, `ratio-scan`, `r-grid-window`, `gate-b`, …; Auswahl in `Program.cs`). Ausgabe nach Datei oder Standardausgabe.
 - `tests/Bullwhip.Tests`: xUnit-Tests. `StructureRulesTests` prüft Methodenlänge (höchstens 50 Zeilen) und Verschachtelung (höchstens 4) über `src`, `tests` und `experiments`.
 
@@ -25,7 +25,7 @@ Planung und Begründungen: `bullwhip-effekt/PLAN.md`, Entscheidungen: `bullwhip-
 ## Status
 
 - `dotnet build --no-incremental`: 0 Warnungen, 0 Fehler.
-- `dotnet test -c Release`: 243 von 243 Tests bestehen.
+- `dotnet test -c Release`: 263 von 263 Tests bestehen.
 - Gegenmaßnahmen (Lieferzeit-Dosis 02, Informationsweitergabe 01, Bestellintervalle 03, Prognosefenster 04b) sind umgesetzt und getestet.
 - Ergebnisse der Läufe: `bullwhip-effekt/simulation-outcome/` im Bachelorarbeit-Ordner.
 - Hash-Baselines (`FingerprintTests`): Änderungen nur mit Begründung in `DECISIONS.md` und neuem Fingerabdruck.

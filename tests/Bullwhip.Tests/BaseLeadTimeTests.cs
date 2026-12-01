@@ -95,7 +95,7 @@ public class BaseLeadTimeTests
         const int Last = 200_000;
         var pmf = BaseLeadTime.LagPmf();
         var lag = new KaplanLeadTime(pmf);
-        var due = lag.DrawArrivals(new SplitMix64(GateA.LeadTimeSeed(0)), Last);
+        var due = lag.DrawArrivals(new RandomStream(GateA.LeadTimeSeed(0)), Last);
         double sum = 0;
         var count = new int[6];
         for (int s = 0; s <= Last; s++)
@@ -130,7 +130,7 @@ public class BaseLeadTimeTests
         var perStream = new double[Streams];
         for (int rep = 0; rep < Streams; rep++)
         {
-            var due = lag.DrawArrivals(new SplitMix64(GateA.LeadTimeSeed(rep)), Dispatches - 1);
+            var due = lag.DrawArrivals(new RandomStream(GateA.LeadTimeSeed(rep)), Dispatches - 1);
             double squares = 0;
             for (int s = 0; s < Dispatches; s++)
             {

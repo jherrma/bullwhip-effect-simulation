@@ -1,6 +1,7 @@
 using Bullwhip.Core.Chain;
 using Bullwhip.Core.Costs;
-using Bullwhip.Core.Stats;
+using MathNet.Numerics.Distributions;
+using MathNet.Numerics.Statistics;
 
 namespace KSweep;
 
@@ -114,7 +115,7 @@ public sealed class SingleStageStudyRunner
             var costs = _settings.Costs with { ShortageToHoldingRatio = ratio };
             double cr = ratio / (ratio + 1);
             double best = search.Optimize(costs, 1, new[] { _settings.Start }, sweep.Passes)[0];
-            double p1 = Normal.Quantile(cr);
+            double p1 = Normal.InvCDF(0.0, 1.0, cr);
             double p2 = MixturePrediction(arm.LagPmf, cover, cr);
             var below = Holdout(evaluator, costs, best - _settings.Step);
             var at = Holdout(evaluator, costs, best);
@@ -159,7 +160,7 @@ public sealed class SingleStageStudyRunner
     {
         var onHand = result.OnHandPeriod[0];
         var netStock = onHand.Select((x, t) => x - result.BacklogPeriod[0][t]).ToArray();
-        return Math.Sqrt(Descriptive.Variance(netStock, result.Warmup, netStock.Length));
+        return Math.Sqrt(ArrayStatistics.PopulationVariance(netStock[result.Warmup..]));
     }
 
     /// <summary>σ_e(c) = σ·√(c + c²/p): RMS of the protection-period demand error over the planning cover c.</summary>
@@ -175,7 +176,7 @@ public sealed class SingleStageStudyRunner
         var sweep = _settings.Sweep;
         double mu = _settings.Costs.Mu;
         double sigma = sweep.Sigma;
-        double Cdf(double q) => lagPmf.Select((w, lag) => w * Normal.Cdf((q - (lag + 1) * mu) / (sigma * Math.Sqrt(lag + 1 + cover * cover / sweep.Window)))).Sum();
+        double Cdf(double q) => lagPmf.Select((w, lag) => w * Normal.CDF(0.0, 1.0, (q - (lag + 1) * mu) / (sigma * Math.Sqrt(lag + 1 + cover * cover / sweep.Window)))).Sum();
         double lo = 0.0;
         double hi = 2.0 * lagPmf.Length * mu + 10.0 * sigma;
         for (int i = 0; i < 200; i++)

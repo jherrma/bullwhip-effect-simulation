@@ -1,7 +1,7 @@
 using Bullwhip.Core.Analytic;
 using Bullwhip.Core.Chain;
 using Bullwhip.Core.Rng;
-using Bullwhip.Core.Stats;
+using MathNet.Numerics.Statistics;
 using Bullwhip.Core.Validation;
 using Xunit;
 using Xunit.Abstractions;
@@ -125,7 +125,7 @@ public class GateACloseoutTests
             var vars = new double[Reps];
             for (int rep = 0; rep < Reps; rep++)
             {
-                var due = lt.DrawArrivals(new SplitMix64(SplitMix64.Derive(GateA.LeadTimeSeed(rep), 0)), Periods - 1);
+                var due = lt.DrawArrivals(new RandomStream(RandomStream.Derive(GateA.LeadTimeSeed(rep), 0)), Periods - 1);
                 for (int i = 1; i < due.Length; i++)
                 {
                     Assert.True(due[i] >= due[i - 1], "orders crossed");
@@ -133,8 +133,8 @@ public class GateACloseoutTests
 
                 var lags = Enumerable.Range(0, Periods).Select(s => (double)(due[s + m + 1] - s)).ToArray();
                 Assert.True(lags.All(l => l >= 1 && l <= m + 1));
-                means[rep] = Descriptive.Mean(lags, 0, Periods);
-                vars[rep] = Descriptive.Variance(lags, 0, Periods);
+                means[rep] = ArrayStatistics.Mean(lags[0..Periods]);
+                vars[rep] = ArrayStatistics.PopulationVariance(lags[0..Periods]);
             }
 
             ok &= Check($"Kaplan {name} sampler E[L]", lt.MeanLeadTime, means, z);
@@ -256,8 +256,8 @@ public class GateACloseoutTests
         double Cross(double[] qz, double[] q0)
         {
             var delta = qz.Select((x, t) => (x - q0[t]) / zSafety).ToArray();
-            return (Descriptive.Variance(qz, Warm, to) - Descriptive.Variance(q0, Warm, to)
-                - zSafety * zSafety * Descriptive.Variance(delta, Warm, to)) / Var;
+            return (ArrayStatistics.PopulationVariance(qz[Warm..to]) - ArrayStatistics.PopulationVariance(q0[Warm..to])
+                - zSafety * zSafety * ArrayStatistics.PopulationVariance(delta[Warm..to])) / Var;
         }
 
         for (int rep = 0; rep < Reps; rep++)
@@ -334,34 +334,69 @@ public class GateACloseoutTests
     [Fact]
     public void V7c_LongWindowExcessMatchesChen()
     {
-        // p = 400, L = 2 (Lp = 2), iid: BR − 1 = 2L/p + 2L²/p² = 0.01005 (Chen Eq. 5, ρ = 0). With Var(D) = σ² as the
-        // denominator the replication noise of BR (±0.03 per replication) is three times BR − 1, so BR − 1 is measured
-        // on the same demand: x = [Var̂(q¹) − Var̂(D)]/σ² over the window. E[x] = BR − 1 − O(L/n²) (≈ 1e−6, 0.01 %).
-        // Tolerance 2 % of BR − 1 (2.0e−4 on BR) and the Bonferroni CI (one point). Lp ± 1 gives 0.00501 / 0.01511
-        // (−50 % / +50 %), 25 times the tolerance, so a lead-time error of one unit fails this check.
+        // p = 400, L = 2 (Lp = 2), iid, z = 0. Real-valued orders would be q_t = D_t + Lp·(μ̂_t − μ̂_{t−1}) with
+        // BR − 1 = 2L/p + 2L²/p² = 0.01005 (Chen Eq. 5, ρ = 0). Whole-unit orders (DECISIONS C91) raise the inventory
+        // position by the overshoot U_t ∈ [0, 1), so q_t = D_t + Lp·(μ̂_t − μ̂_{t−1}) + U_t − U_{t−1} exactly.
+        // (1) Pathwise, exact: the partial sums of q_t − D_t − Lp·(μ̂_t − μ̂_{t−1}) over the window are U_t − U_{warm−1}, so
+        //     their range is below one unit in every replication (+1e−6 for floating-point sums). μ̂ is recomputed here from
+        //     the demand (MA over p with the prefill μ = 100). Lp ± 1 changes the partial sums by ∓(μ̂_t − μ̂_{warm−1}), whose
+        //     range over 2000 periods exceeds one unit, so the check must fail for Lp = 1 and Lp = 3.
+        // (2) Statistic: BR − 1 measured on the same demand, x = [Var̂(q¹) − Var̂(D)]/σ². U_t is uniform and independent of
+        //     the past and of D (GateA.MeanOverOvershoot), so E[x] = 0.01005 + 2·(1/12)/σ² = 0.011717 (real-valued orders:
+        //     0.010050). The overshoot also adds noise 2·Cov̂(q_real, U_t − U_{t−1})/σ² with mean 0 and a standard error of
+        //     about 1.5 % of the reference, so the suite's 2 % rule is widened to 5 % for this test (rounding noise, DECISIONS C91); the Bonferroni CI
+        //     (one point) is asserted, and (1) fixes every order to within the one-unit telescoping overshoot.
+        //     Lp ± 1 gives 0.006680 / 0.016780, far outside the CI.
         var cfg = Four() with { Window = 400 };
         int to = Warm + Periods;
         var x = new double[Reps];
+        var range = new double[3][] { new double[Reps], new double[Reps], new double[Reps] };
         for (int rep = 0; rep < Reps; rep++)
         {
             var d = GateA.Demand(rep, to, 100, 0, Sigma);
             var res = SerialChain.Run(cfg, d);
-            x[rep] = (Descriptive.Variance(res.Orders[0], Warm, to) - Descriptive.Variance(d, Warm, to)) / Var;
+            x[rep] = (ArrayStatistics.PopulationVariance(res.Orders[0][Warm..to]) - ArrayStatistics.PopulationVariance(d[Warm..to])) / Var;
+            for (int lp = 1; lp <= 3; lp++)
+            {
+                range[lp - 1][rep] = OvershootPartialSumRange(res.Orders[0], d, lp, 400, Warm, to);
+            }
         }
+
+        _out.WriteLine($"V7c pathwise: largest range of the overshoot partial sums Lp=2: {range[1].Max():0.000000} (< 1); Lp=1: {range[0].Max():0.000}, Lp=3: {range[2].Max():0.000} (≥ 1)");
+        Assert.All(range[1], r => Assert.True(r < 1.0 + 1e-6, $"overshoot partial sums span {r} ≥ 1 unit"));
+        Assert.True(range[0].Max() >= 1.0 && range[2].Max() >= 1.0, "Lp ± 1 not distinguishable pathwise");
 
         double z = GateA.BonferroniZ(1);
-        double reference = ChenFormulas.SingleStageBullwhipRatio(2, 400, 0.0) - 1.0;
-        bool ok = Check("V7c p=400 stage 1 BR − 1", reference, x, z);
+        double rounding = 2 * GateA.OvershootVariance / Var;
         var (mean, se) = GateA.MeanAndSe(x);
-        foreach (int lp in new[] { 1, 3 })
+        foreach (int lp in new[] { 2, 1, 3 })
         {
-            double wrong = ChenFormulas.SingleStageBullwhipRatio(lp, 400, 0.0) - 1.0;
-            bool wrongPasses = GateA.Passes(wrong, mean, se, z);
-            _out.WriteLine($"V7c Lp={lp}: ref={wrong:0.000000} sim/ref−1={mean / wrong - 1:+0.0%;-0.0%} → {(wrongPasses ? "would PASS (not distinguishable)" : "FAILS (distinguishable)")}");
-            Assert.False(wrongPasses);
+            double reference = ChenFormulas.SingleStageBullwhipRatio(lp, 400, 0.0) - 1.0 + rounding;
+            bool inCi = Math.Abs(mean - reference) <= z * se;
+            bool inTol = Math.Abs(mean / reference - 1.0) <= 0.05;
+            bool ok = inCi && inTol;
+            _out.WriteLine($"V7c Lp={lp} stage 1 BR − 1: sim={mean:0.000000} ref={reference:0.000000} rel={mean / reference - 1:+0.000%;-0.000%} se={se:0.000000} tol=5% & |sim−ref| ≤ {z:0.00}·se {(ok ? "PASS" : "FAIL")}");
+            Assert.True(lp == 2 ? ok : !ok, $"V7c Lp={lp}: check {(ok ? "passes" : "fails")}");
+        }
+    }
+
+    // Range (max − min) over [warm − 1, to) of the partial sums of q_t − D_t − Lp·(μ̂_t − μ̂_{t−1}), μ̂_t the MA over the last
+    // p demands with the prefill 100 (V7c (1)); the partial sum at warm − 1 is 0.
+    private static double OvershootPartialSumRange(double[] orders, double[] demand, int lp, int p, int warm, int to)
+    {
+        double Mean(int t) => Enumerable.Range(t - p + 1, p).Sum(i => i < 0 ? 100.0 : demand[i]) / p;
+        double previous = Mean(warm - 1);
+        double sum = 0.0, min = 0.0, max = 0.0;
+        for (int t = warm; t < to; t++)
+        {
+            double current = previous + (demand[t] - (t - p < 0 ? 100.0 : demand[t - p])) / p;
+            sum += orders[t] - demand[t] - lp * (current - previous);
+            previous = current;
+            min = Math.Min(min, sum);
+            max = Math.Max(max, sum);
         }
 
-        Assert.True(ok);
+        return max - min;
     }
 
     [Fact]
@@ -439,9 +474,12 @@ public class GateACloseoutTests
     [Fact]
     public void V13b_CostSideTwoPointsBonferroni()
     {
-        // PerfectSupplier, R = 1, known σ (plan V13): NS = z·σ·√L − e, e ~ N(0, σ_e²), σ_e = σ√(L + L²/p), exactly. So
-        // E[backlog] = σ_e·G(k), E[on-hand] = z·σ·√L + E[backlog], k = z·σ·√L/σ_e. Two points (the V13 point and
-        // L = 3, p = 4, z = 0.5), backlog and on-hand each: plan pass rule with Bonferroni over 4.
+        // PerfectSupplier, R = 1, known σ (plan V13): NS = z·σ·√L + U − e, e ~ N(0, σ_e²), σ_e = σ√(L + L²/p), exactly,
+        // with U ∈ [0, 1) the overshoot of the whole-unit order (DECISIONS C91), uniform and independent of e
+        // (GateA.MeanOverOvershoot). So E[backlog] = E[σ_e·G((z·σ·√L + U)/σ_e)], E[on-hand] = z·σ·√L + ½ + E[backlog].
+        // References (real-valued orders in brackets): L = 2, p = 8, z = 1: backlog 1.514245 (1.604239), on-hand 16.156381
+        // (15.746375); L = 3, p = 4, z = 0.5: backlog 5.282375 (5.456048), on-hand 14.442629 (14.116302). Each lies between
+        // the values at U = 0 and U = 1. Two points, backlog and on-hand each: plan pass rule with Bonferroni over 4, as before.
         double zB = GateA.BonferroniZ(4);
         bool ok = true;
         foreach (var (l, p, zs) in new[] { (2, 8, 1.0), (3, 4, 0.5) })
@@ -462,9 +500,9 @@ public class GateACloseoutTests
 
             double sigmaE = Sigma * Math.Sqrt(l + (double)l * l / p);
             double safety = zs * Sigma * Math.Sqrt(l);
-            double expBl = sigmaE * GateA.NormalLoss(safety / sigmaE);
+            double expBl = GateA.MeanOverOvershoot(u => sigmaE * GateA.NormalLoss((safety + u) / sigmaE));
             ok &= Check($"V13b L={l} p={p} z={zs} E[backlog]", expBl, bl, zB);
-            ok &= Check($"V13b L={l} p={p} z={zs} E[on-hand]", safety + expBl, oh, zB);
+            ok &= Check($"V13b L={l} p={p} z={zs} E[on-hand]", safety + 0.5 + expBl, oh, zB);
         }
 
         Assert.True(ok);
@@ -481,14 +519,15 @@ public class GateACloseoutTests
         //   a) z = 0: every stage orders q = μ, S = Lp·μ = 2μ = IP, every arrival (μ) is shipped on arrival, so on-hand = 0
         //      and the pipeline is the shipment of period t that is due at t+2: μ·(L − 1) = 100 for every stage
         //      (the top stage: its own order). Expected CapitalCost[k] = r·v_k·(0 + 100)·Periods.
-        //   b) KnownSigma σ = 10, z = 1: S = Lp·μ + z·σ·√Lp, so the steady on-hand is the safety term z·σ·√2 = 14.1421 at
-        //      every stage (the stage above ships μ per period, the order is μ per period) and the pipeline stays 100.
-        //      Expected CapitalCost[k] = r·v_k·(14.1421 + 100)·Periods after the one-off build-up of the safety stock.
+        //   b) KnownSigma σ = 10, z = 1: S = Lp·μ + z·σ·√Lp = 214.1421. Orders are whole units (DECISIONS C91): the first
+        //      order raises IP to ⌈S⌉ = 215, then every order is μ = 100 (an integer, not raised), so the steady on-hand is
+        //      ⌈z·σ·√2⌉ = 15 at every stage (real-valued orders: 14.1421; the stage above ships μ per period) and the
+        //      pipeline stays 100. Expected CapitalCost[k] = r·v_k·(15 + 100)·Periods after the one-off build-up.
         // Deterministic, so the tolerance is 1e-9 relative (floating-point accumulation only).
         const double rate = 0.05 / 52.0;
         var value = new[] { 10.0, 20.0, 30.0, 40.0 };
         var demand = Enumerable.Repeat(100.0, Warm + Periods).ToArray();
-        double safety = 1.0 * Sigma * Math.Sqrt(2.0);
+        double safety = Math.Ceiling(1.0 * Sigma * Math.Sqrt(2.0));
         foreach (var (name, cfg, onHand) in new[]
         {
             ("a) z=0", Four() with { Value = value, CapitalRate = rate }, 0.0),

@@ -156,7 +156,7 @@ public sealed record ChainConfig
     /// </summary>
     public KaplanLeadTime[]? StochasticLeadTimes { get; init; }
 
-    /// <summary>Seed of the lead-time streams: stage k draws from SplitMix64.Derive(LeadTimeSeed, k).</summary>
+    /// <summary>Seed of the lead-time streams: stage k draws from RandomStream.Derive(LeadTimeSeed, k).</summary>
     public ulong LeadTimeSeed { get; init; }
 
     /// <summary>

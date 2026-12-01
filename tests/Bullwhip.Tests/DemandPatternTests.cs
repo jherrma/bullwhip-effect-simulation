@@ -12,7 +12,7 @@ public class DemandPatternTests
 
     private static double M(DemandPattern d, int t) => DemandPatterns.MeanProfile(d, P, t);
 
-    private static SplitMix64 Rng(ulong seed) => new(SplitMix64.Derive(20261103UL, seed));
+    private static RandomStream Rng(ulong seed) => new(RandomStream.Derive(20261103UL, seed));
 
     // Stable: m_t = 100 everywhere; path identical to Ar1Demand with rho 0 (D_0 = mu, no draw at t = 0).
     [Fact]

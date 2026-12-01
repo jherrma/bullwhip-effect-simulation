@@ -1,7 +1,8 @@
 using Bullwhip.Core.Analytic;
 using Bullwhip.Core.Chain;
 using Bullwhip.Core.Demand;
-using Bullwhip.Core.Stats;
+using MathNet.Numerics.Distributions;
+using MathNet.Numerics.Statistics;
 using Bullwhip.Core.Validation;
 using Xunit;
 using Xunit.Abstractions;
@@ -67,6 +68,14 @@ public class GateATests
         return ok;
     }
 
+    // V4 with whole-unit orders (DECISIONS C91; rows and statistic in the body): q_t = q_t^real + U_t − U_{t−1} with the overshoot U_t ∈ [0, 1) uniform and
+    // independent of the past and of the demand (GateA.MeanOverOvershoot), so BR rises by Var(U_t − U_{t−1})/σ² =
+    // 2·(1/12)/σ² = 1/600. The z = 1 and z = 0 runs have independent overshoots (their difference is ≡ −z·σ̂_t mod 1, and
+    // σ̂_t spreads over several units), so q_z − q_0 = z·Δσ̂ + W_t − W_{t−1}, W = U^z − U^0 with Var(W) = 1/6, and X rises
+    // by 2·(1/6)/σ² = 1/300. References: (b) BR vs bound + X_pred + 1/600; (b) X vs X_pred + 1/300 (real-valued orders:
+    // X_pred; α_s = 2/9: 0.079103 → 0.082437, α_s = 0.05: 0.003654 → 0.006987); (a), (c) BR − X vs bound − 1/600
+    // (1.625000 → 1.623333). The floors stay at the bound (rounding only adds variance). In (a) − (b) the overshoot
+    // terms of BR and of X are the same for both rows and cancel, so its reference stays 0. Tolerances as before.
     [Fact]
     public void V4_SafetyStockBoundThreeEstimators()
     {
@@ -145,7 +154,7 @@ public class GateATests
                 var res = SerialChain.Run(rows[i].Cfg, d);
                 var delta = res.Orders[0].Select((v, t) => (v - q0[t]) / zS).ToArray();
                 br[i][rep] = res.Bullwhip(0, demandVar);
-                x[i][rep] = zS * zS * Descriptive.Variance(delta, warm, to) / demandVar;
+                x[i][rep] = zS * zS * ArrayStatistics.PopulationVariance(delta[warm..to]) / demandVar;
                 sig[i][rep] = res.MeanSigmaHat[0];
                 stockout[i][rep] = 1 - res.ReadyRate;
                 rmsSig[i][rep] = SigmaHatRms(sig[i][rep], delta, warm, to);
@@ -194,8 +203,9 @@ public class GateATests
     }
 
     // Prints the V4 summary and one line per row, and checks every row: the 0.98·bound floor and BR ≥ bound − z_B·se;
-    // rows (b) also BR vs bound + X_pred, mean σ̂ vs A·σ_e and X vs X_pred; rows (a), (c) BR − X vs bound. Returns the
-    // combined pass flag and X_pred per row (0 for rows without a closed form).
+    // rows (b) also BR vs bound + X_pred, mean σ̂ vs A·σ_e and X vs X_pred; rows (a), (c) BR − X vs bound, each with the
+    // overshoot terms of whole-unit orders (V4 comment). Returns the combined pass flag and X_pred per row, including the
+    // overshoot term 1/300 (0 for rows without a closed form).
     private (bool Ok, double[] XPred) CheckV4Rows(
         (string Name, ChainConfig Cfg, double Alpha, double MeanFactor)[] rows, V4Samples samples, double zS, int lead,
         int window, double bound, double sigmaEL, double zB)
@@ -209,6 +219,8 @@ public class GateATests
         _out.WriteLine("V4 row                     mean σ̂ (se)         σ̂/σ_eL  exp      RMS σ̂/σ_eL exp     1-per RMS  BR z=1 (se)          bound     X (se)               BR − X (se)          stockout (1−Φ(z)=0.1587)");
         bool ok = true;
         var xPred = new double[nr];
+        double roundBr = 2 * GateA.OvershootVariance / (GateA.Sigma * GateA.Sigma);
+        double roundX = 2 * roundBr;
         for (int i = 0; i < nr; i++)
         {
             var (mB, seB) = GateA.MeanAndSe(br[i]);
@@ -220,7 +232,7 @@ public class GateATests
             if (rows[i].Alpha > 0)
             {
                 var (level, step) = GateA.EwmaMadVariance(window, rows[i].Alpha);
-                xPred[i] = zS * zS * Math.PI / 2 * (lead + (double)lead * lead / window) * step;
+                xPred[i] = zS * zS * Math.PI / 2 * (lead + (double)lead * lead / window) * step + roundX;
                 expRms = Math.Sqrt(1 + Math.PI / 2 * level);
             }
 
@@ -231,13 +243,13 @@ public class GateATests
             ok &= floor && holds;
             if (rows[i].Alpha > 0)
             {
-                ok &= Check($"V4 {rows[i].Name}: BR vs bound + X_pred (X_pred {xPred[i]:0.000000})", bound + xPred[i], br[i], zB);
+                ok &= Check($"V4 {rows[i].Name}: BR vs bound + X_pred + 1/600 (X_pred incl. 1/300 {xPred[i]:0.000000})", bound + xPred[i] - roundX + roundBr, br[i], zB);
                 ok &= Check($"V4 {rows[i].Name}: mean σ̂ vs A·σ_e", sigmaEL, sig[i], zB);
                 ok &= Check($"V4 {rows[i].Name}: X vs X_pred", xPred[i], x[i], zB);
             }
             else
             {
-                ok &= Check($"V4 {rows[i].Name}: BR − X vs bound", bound, bx, zB);
+                ok &= Check($"V4 {rows[i].Name}: BR − X vs bound − 1/600", bound + roundBr - roundX, bx, zB);
             }
         }
 
@@ -272,7 +284,7 @@ public class GateATests
         var res = SerialChain.Run(cfg, Enumerable.Repeat(100.0, 500).ToArray());
         for (int k = 0; k < 4; k++)
         {
-            double v = Descriptive.Variance(res.Orders[k], 50, 500);
+            double v = ArrayStatistics.PopulationVariance(res.Orders[k][50..500]);
             _out.WriteLine($"V5 stage {k + 1}: var={v:E2} backlog={res.MeanBacklog[k]:E2} onhand={res.MeanOnHand[k]:0.000000} end={res.OnHandEnd[k]:0.000000}");
             Assert.True(v < 1e-9);
             Assert.True(Math.Abs(res.MeanBacklog[k]) < 1e-9);
@@ -290,7 +302,7 @@ public class GateATests
         {
             double oh = res.ArrivedTotal[k] - res.ShippedTotal[k];
             double bl = res.IncomingTotal[k] - res.ShippedTotal[k];
-            double mo = Descriptive.Mean(res.Orders[k], 1000, 20000);
+            double mo = ArrayStatistics.Mean(res.Orders[k][1000..20000]);
             _out.WriteLine($"V6 stage {k + 1}: onhand {res.OnHandEnd[k]:0.000000} vs {oh:0.000000}; backlog {res.BacklogEnd[k]:0.000000} vs {bl:0.000000}; mean order {mo:0.000}");
             Assert.True(Math.Abs(res.OnHandEnd[k] - oh) <= 1e-9 * Math.Max(1, res.ArrivedTotal[k]));
             Assert.True(Math.Abs(res.BacklogEnd[k] - bl) <= 1e-9 * Math.Max(1, res.IncomingTotal[k]));
@@ -336,13 +348,18 @@ public class GateATests
     [Fact]
     public void V8_StockoutTiming()
     {
+        // Known σ, PerfectSupplier, R = 1: NS = z·σ·√Lp + U − e, e ~ N(0, σ_e²), σ_e = σ√(Lp + Lp²/p). U ∈ [0, 1) is the
+        // overshoot of the whole-unit order (DECISIONS C91), uniform and independent of e (GateA.MeanOverOvershoot). So the
+        // stockout rate is E[1 − Φ((z·σ·√Lp + U)/σ_e)] = 0.1773 (real-valued orders: 0.1855, U = 1: 0.1691). Tolerance
+        // 0.01 absolute as before; the shift 0.0083 against the real-valued value comes from the overshoot alone.
         var cfg = new ChainConfig
         {
             LeadTimes = new double[] { 2 }, Window = 8, PerfectSupplier = true, Safety = SafetySource.KnownSigma,
             KnownSigma = 10, Z = new[] { 1.0 }, InitialMean = 100, Warmup = 200,
         };
         double lp = 2;
-        double expected = 1 - Normal.Cdf(1.0 * Math.Sqrt(lp) / Math.Sqrt(lp + lp * lp / 8));
+        double sigmaE = 10 * Math.Sqrt(lp + lp * lp / 8);
+        double expected = GateA.MeanOverOvershoot(u => 1 - Normal.CDF(0.0, 1.0, (1.0 * 10 * Math.Sqrt(lp) + u) / sigmaE));
         double sum = 0;
         for (int r = 0; r < 20; r++)
         {
@@ -488,14 +505,16 @@ public class GateATests
     [Fact]
     public void V13_CostSide()
     {
-        // Coarse check: 20 replications, 2 % relative, no interval. The loss-function values are exact, so the strict
-        // version with 100 replications, two parameter sets and the Bonferroni interval over 4 points is V13b
-        // (GateACloseoutTests.V13b_CostSideTwoPointsBonferroni).
+        // Coarse check: 20 replications, 2 % relative, no interval. The strict version with 100 replications, two
+        // parameter sets and the Bonferroni interval over 4 points is V13b (GateACloseoutTests.V13b_CostSideTwoPointsBonferroni).
+        // NS = z·σ·√L + U − e with the whole-unit overshoot U ~ Uniform[0, 1) independent of e (DECISIONS C91,
+        // GateA.MeanOverOvershoot): E[backlog] = E[σ_e·G((z·σ·√L + U)/σ_e)] = 1.5142 (real-valued orders: 1.6042),
+        // E[on-hand] = z·σ·√L + ½ + E[backlog] = 16.1564 (15.7464). Both lie between the values at U = 0 and U = 1.
         var (bl, oh) = KnownSigmaRun();
         double sigmaE = 10 * Math.Sqrt(2 + 4.0 / 8);
-        double k = 1.0 * 10 * Math.Sqrt(2) / sigmaE;
-        double expBl = sigmaE * GateA.NormalLoss(k);
-        double expOh = 10 * Math.Sqrt(2) + expBl;
+        double safety = 1.0 * 10 * Math.Sqrt(2);
+        double expBl = GateA.MeanOverOvershoot(u => sigmaE * GateA.NormalLoss((safety + u) / sigmaE));
+        double expOh = safety + 0.5 + expBl;
         _out.WriteLine($"V13 backlog sim={bl:0.0000} exp={expBl:0.0000}; onhand sim={oh:0.0000} exp={expOh:0.0000}");
         Assert.True(Math.Abs(bl / expBl - 1) <= 0.02);
         Assert.True(Math.Abs(oh / expOh - 1) <= 0.02);
@@ -510,7 +529,7 @@ public class GateATests
         {
             var res = SerialChain.Run(cfg, GateA.Demand(r, 2200, 100, 0, 10));
             pipe += res.MeanPipeline[0] / 20;
-            ord += Descriptive.Mean(res.Orders[0], 200, 2200) / 20;
+            ord += ArrayStatistics.Mean(res.Orders[0][200..2200]) / 20;
         }
 
         _out.WriteLine($"V14 pipeline sim={pipe:0.000} exp=200; order sim={ord:0.000} exp=100");

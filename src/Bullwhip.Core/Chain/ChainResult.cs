@@ -1,4 +1,4 @@
-using Bullwhip.Core.Stats;
+using MathNet.Numerics.Statistics;
 
 namespace Bullwhip.Core.Chain;
 
@@ -88,6 +88,6 @@ public sealed class ChainResult
     /// <summary>Bullwhip ratio of stage k: Var(q) over the window divided by the given demand variance.</summary>
     public double Bullwhip(int stage, double demandVariance)
     {
-        return Descriptive.Variance(Orders[stage], Warmup, Orders[stage].Length) / demandVariance;
+        return ArrayStatistics.PopulationVariance(Orders[stage][Warmup..]) / demandVariance;
     }
 }

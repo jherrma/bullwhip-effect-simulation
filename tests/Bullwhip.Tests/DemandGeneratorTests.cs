@@ -1,5 +1,5 @@
 using Bullwhip.Core.Chain;
-using Bullwhip.Core.Stats;
+using MathNet.Numerics.Statistics;
 using Bullwhip.Core.Validation;
 using Xunit;
 
@@ -43,8 +43,8 @@ public class DemandGeneratorTests
     public void LongRun_SampleMeanAndStandardDeviation_MatchMuAndSigma(double mu, double sigma)
     {
         var demand = GateA.Demand(0, 20000, mu, 0.0, sigma);
-        double mean = Descriptive.Mean(demand, 0, demand.Length);
-        double sd = Math.Sqrt(Descriptive.Variance(demand, 0, demand.Length));
+        double mean = ArrayStatistics.Mean(demand);
+        double sd = Math.Sqrt(ArrayStatistics.PopulationVariance(demand));
 
         Assert.InRange(mean, 0.99 * mu, 1.01 * mu);
         Assert.InRange(sd, 0.97 * sigma, 1.03 * sigma);

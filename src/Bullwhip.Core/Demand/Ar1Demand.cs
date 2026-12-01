@@ -8,7 +8,7 @@ namespace Bullwhip.Core.Demand;
 /// </summary>
 public static class Ar1Demand
 {
-    public static double[] Generate(int length, double mu, double rho, double sigma, SplitMix64 rng)
+    public static double[] Generate(int length, double mu, double rho, double sigma, RandomStream rng)
     {
         var demand = new double[length];
         double intercept = mu * (1.0 - rho);

@@ -89,7 +89,7 @@ public static class DemandPatterns
     /// Stable is exactly <see cref="Ar1Demand.Generate"/> with ρ = 0, so all patterns share the noise of the base case
     /// and Seasonal with A = 0 is bit-identical to Stable.
     /// </summary>
-    public static double[] Generate(DemandPattern pattern, DemandPatternParameters p, int length, SplitMix64 rng)
+    public static double[] Generate(DemandPattern pattern, DemandPatternParameters p, int length, RandomStream rng)
     {
         if (pattern == DemandPattern.Stable)
         {

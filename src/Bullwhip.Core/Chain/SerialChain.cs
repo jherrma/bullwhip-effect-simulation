@@ -287,6 +287,9 @@ public static class SerialChain
     /// <summary>State of one run of a validated configuration: plan, inventories, pipelines, forecasters, measurement sums.</summary>
     private sealed class ChainRun
     {
+        /// <summary>Tolerance ε of <see cref="WholeUnits"/>: a raw order at most ε above an integer is not rounded up.</summary>
+        private const double OrderRoundingTolerance = 1e-9;
+
         private readonly ChainConfig _cfg;
         private readonly double[] _demand;
         private readonly int _r;
@@ -530,13 +533,13 @@ public static class SerialChain
 
         /// <summary>
         /// Kaplan lead times (plan S10): the arrival period of every dispatch, fixed when it is dispatched, from one uniform per
-        /// stage and period drawn up front (stage k draws from SplitMix64.Derive(LeadTimeSeed, k)). Null for deterministic
+        /// stage and period drawn up front (stage k draws from RandomStream.Derive(LeadTimeSeed, k)). Null for deterministic
         /// arrivals.
         /// </summary>
         private static int[][]? DrawArrivals(ChainConfig cfg, int horizon)
         {
             KaplanLeadTime[]? kaplan = cfg.StochasticLeadTimes;
-            return kaplan?.Select((lead, k) => lead.DrawArrivals(new SplitMix64(SplitMix64.Derive(cfg.LeadTimeSeed, (ulong)k)), horizon - 1)).ToArray();
+            return kaplan?.Select((lead, k) => lead.DrawArrivals(new RandomStream(RandomStream.Derive(cfg.LeadTimeSeed, (ulong)k)), horizon - 1)).ToArray();
         }
 
         /// <summary>Length of the arrival arrays: the horizon plus the longest possible lead time (and a small margin).</summary>
@@ -556,7 +559,8 @@ public static class SerialChain
 
         /// <summary>
         /// Order of stage k at its order time t: close the forecast bucket, settle the due error, then q = S − IP with
-        /// S = c·μ̂ + z·σ̂ (clipped at 0 unless negative orders are allowed).
+        /// S = c·μ̂ + z·σ̂, clipped at 0 unless negative orders are allowed and rounded up to whole units
+        /// (<see cref="WholeUnits"/>).
         /// </summary>
         private double PlaceOrder(int t, int k)
         {
@@ -571,11 +575,7 @@ public static class SerialChain
             double safety = SafetyTerm(k, plan.SigmaPeriods);
             double target = plan.Cover * mu + _z[k] * safety;
             double inventoryPosition = _onHand[k] - _backlog[k] + _onOrder[k];
-            double order = target - inventoryPosition;
-            if (!_cfg.AllowNegativeOrders && order < 0.0)
-            {
-                order = 0.0;
-            }
+            double order = WholeUnits(target - inventoryPosition);
 
             if (_cfg.Safety != SafetySource.KnownSigma && _cfg.ConstantMean == null)
             {
@@ -603,6 +603,23 @@ public static class SerialChain
             }
 
             return order;
+        }
+
+        /// <summary>
+        /// Order quantity in whole units: the raw quantity S − IP is clipped at 0 (unless negative orders are allowed) and
+        /// then rounded up, q = ⌈q_raw − ε⌉ with ε = 1e-9.
+        /// </summary>
+        /// <remarks>
+        /// Rounding up to whole units is unconditional (DECISIONS C90, C91, user decision): goods are ordered in whole
+        /// pieces, and every order quantity of every stage is rounded up, in every configuration and every check. ε keeps
+        /// floating-point noise above an integer (3.0000000001) from adding one unit. A clipped order stays ≥ 0; an allowed negative order (a return) is rounded
+        /// towards zero by the same ceiling. Customer demand stays real-valued.
+        /// </remarks>
+        private double WholeUnits(double rawOrder)
+        {
+            double order = !_cfg.AllowNegativeOrders && rawOrder < 0.0 ? 0.0 : rawOrder;
+            double rounded = Math.Ceiling(order - OrderRoundingTolerance);
+            return !_cfg.AllowNegativeOrders && rounded < 0.0 ? 0.0 : rounded + 0.0;
         }
 
         /// <summary>

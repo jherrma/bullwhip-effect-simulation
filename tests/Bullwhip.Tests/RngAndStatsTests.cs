@@ -1,7 +1,8 @@
 using Bullwhip.Core.Analytic;
 using Bullwhip.Core.Forecast;
 using Bullwhip.Core.Rng;
-using Bullwhip.Core.Stats;
+using Bullwhip.Core.Validation;
+using MathNet.Numerics.Distributions;
 using Xunit;
 
 namespace Bullwhip.Tests;
@@ -11,18 +12,30 @@ public class RngAndStatsTests
     [Fact]
     public void SameSeedGivesSameSequence()
     {
-        var a = new SplitMix64(42);
-        var b = new SplitMix64(42);
+        var a = new RandomStream(42);
+        var b = new RandomStream(42);
         for (int i = 0; i < 1000; i++)
         {
             Assert.Equal(a.NextStandardNormal(), b.NextStandardNormal());
         }
     }
 
+    // Derive is deterministic, and the stream seeds of the base seed do not collide over the replication indices the
+    // studies use (training, held-out and check replications below 10 000); the folded 32-bit generator seeds are distinct too.
+    [Fact]
+    public void DerivedStreamsAreDeterministicAndDistinct()
+    {
+        const ulong baseSeed = ChenSingleStageCheck.BaseSeed;
+        Assert.Equal(RandomStream.Derive(baseSeed, 5), RandomStream.Derive(baseSeed, 5));
+        var seeds = Enumerable.Range(0, 10_000).Select(i => RandomStream.Derive(baseSeed, (ulong)i)).ToList();
+        Assert.Equal(seeds.Count, seeds.Distinct().Count());
+        Assert.Equal(seeds.Count, seeds.Select(s => (uint)(s ^ (s >> 32))).Distinct().Count());
+    }
+
     [Fact]
     public void NormalSamplerHasMeanZeroAndVarianceOne()
     {
-        var rng = new SplitMix64(7);
+        var rng = new RandomStream(7);
         const int n = 1_000_000;
         double sum = 0.0;
         double sumSq = 0.0;
@@ -42,9 +55,9 @@ public class RngAndStatsTests
     [Fact]
     public void NormalQuantileMatchesKnownValues()
     {
-        Assert.Equal(0.5, Normal.Cdf(0.0), 6);
-        Assert.Equal(1.959964, Normal.Quantile(0.975), 3);
-        Assert.Equal(-1.644854, Normal.Quantile(0.05), 3);
+        Assert.Equal(0.5, Normal.CDF(0.0, 1.0, 0.0), 6);
+        Assert.Equal(1.959964, Normal.InvCDF(0.0, 1.0, 0.975), 3);
+        Assert.Equal(-1.644854, Normal.InvCDF(0.0, 1.0, 0.05), 3);
     }
 
     [Fact]

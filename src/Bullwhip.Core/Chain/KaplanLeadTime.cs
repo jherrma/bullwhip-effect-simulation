@@ -186,7 +186,7 @@ public sealed class KaplanLeadTime
     /// receipt of period t and arrives at the first t ≥ s + 1 with C_t ≤ t − 1 − s, at the latest at s + 1 + m.
     /// Later dispatches never arrive earlier (no crossing; simultaneous arrival is allowed).
     /// </summary>
-    public int[] DrawArrivals(SplitMix64 rng, int last)
+    public int[] DrawArrivals(RandomStream rng, int last)
     {
         int m = MaxLag;
         var cut = new int[last + 2 * m + 1];

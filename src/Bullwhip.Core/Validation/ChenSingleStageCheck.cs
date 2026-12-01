@@ -2,7 +2,8 @@ using Bullwhip.Core.Analytic;
 using Bullwhip.Core.Chain;
 using Bullwhip.Core.Demand;
 using Bullwhip.Core.Rng;
-using Bullwhip.Core.Stats;
+using MathNet.Numerics.Distributions;
+using MathNet.Numerics.Statistics;
 
 namespace Bullwhip.Core.Validation;
 
@@ -64,16 +65,16 @@ public static class ChenSingleStageCheck
         for (int r = 0; r < replications; r++)
         {
             // Common random numbers: the same seed gives the same demand for every (L, p) at this ρ.
-            var rng = new SplitMix64(SplitMix64.Derive(BaseSeed, (ulong)r));
+            var rng = new RandomStream(RandomStream.Derive(BaseSeed, (ulong)r));
             double[] demand = Ar1Demand.Generate(length, Mu, rho, Sigma, rng);
             double[] orders = SingleStageOrders.Compute(demand, leadTime, window);
-            ratios[r] = Descriptive.Variance(orders, warmup, length) / varianceDemand;
+            ratios[r] = ArrayStatistics.PopulationVariance(orders[warmup..length]) / varianceDemand;
         }
 
         double mean = ratios.Average();
         double sd = Math.Sqrt(ratios.Sum(x => (x - mean) * (x - mean)) / (replications - 1));
         double standardError = sd / Math.Sqrt(replications);
-        double bonferroniZ = Normal.Quantile(1.0 - Alpha / (2.0 * Grid.Count));
+        double bonferroniZ = Normal.InvCDF(0.0, 1.0, 1.0 - Alpha / (2.0 * Grid.Count));
 
         bool relativeOk = Math.Abs(mean / analytic - 1.0) <= RelativeTolerance;
         bool insideInterval = Math.Abs(analytic - mean) <= bonferroniZ * standardError;

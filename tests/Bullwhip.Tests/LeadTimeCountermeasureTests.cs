@@ -80,7 +80,7 @@ public class LeadTimeCountermeasureTests
         // the largest to the base, so the lead times rise along the list. All four share the maximum lag 4.
         var ws = new[] { 0.30, 0.20, 0.10, 0.0 };
         int[] Draw(double w) => new KaplanLeadTime(CountermeasureTestChains.LagPmf(w))
-            .DrawArrivals(new SplitMix64(GateA.LeadTimeSeed(7)), 2199);
+            .DrawArrivals(new RandomStream(GateA.LeadTimeSeed(7)), 2199);
         for (int i = 0; i < ws.Length; i++)
         {
             for (int j = i + 1; j < ws.Length; j++)

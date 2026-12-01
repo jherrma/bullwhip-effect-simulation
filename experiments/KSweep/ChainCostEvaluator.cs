@@ -79,7 +79,7 @@ public sealed class ChainCostEvaluator
     // C51: same replication seed as GateA.Demand (common random numbers across patterns).
     private double[] PatternDemand(CostParameters costs, int rep, int length)
     {
-        var rng = new SplitMix64(SplitMix64.Derive(ChenSingleStageCheck.BaseSeed, (ulong)rep));
+        var rng = new RandomStream(RandomStream.Derive(ChenSingleStageCheck.BaseSeed, (ulong)rep));
         var p = _settings.PatternParameters with { Mu = costs.Mu, Sigma = _settings.Sigma };
         return DemandPatterns.Generate(_settings.Pattern, p, length, rng);
     }

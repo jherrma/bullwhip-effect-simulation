@@ -6,9 +6,9 @@ namespace Bullwhip.Tests;
 
 /// <summary>
 /// Hand trace of one stage with Kaplan arrivals at R = 2: lag pmf P(T = 0..3) = (0, 0.25, 0.5, 0.25), so L in 2..4 and
-/// E[L] = 3, p = 2, z = 0, no prefill, eight periods. Lead-time seed 1: the stream SplitMix64.Derive(1, 0) delivers the
-/// order of t = 0 after L = 3 (at t = 3) and that of t = 2 after L = 2 (at t = 4); these two values come from a
-/// separate SplitMix64 and Kaplan-cut implementation and are checked as a precondition.
+/// E[L] = 3, p = 2, z = 0, no prefill, eight periods. Lead-time seed 1: the stream RandomStream.Derive(1, 0) delivers the
+/// order of t = 0 after L = 3 (at t = 3) and that of t = 2 after L = 2 (at t = 4); these two values are checked as a
+/// precondition of the hand trace.
 /// </summary>
 public class StochasticArrivalTraceTests
 {
@@ -26,7 +26,7 @@ public class StochasticArrivalTraceTests
     public void KaplanArrivals_AtROfTwo_FollowTheHandTrace()
     {
         var lag = new KaplanLeadTime(LagPmf);
-        var due = lag.DrawArrivals(new SplitMix64(SplitMix64.Derive(1, 0)), 7);
+        var due = lag.DrawArrivals(new RandomStream(RandomStream.Derive(1, 0)), 7);
         Assert.Equal(3, due[0 + lag.MaxLag + 1]);
         Assert.Equal(4, due[2 + lag.MaxLag + 1]);
 

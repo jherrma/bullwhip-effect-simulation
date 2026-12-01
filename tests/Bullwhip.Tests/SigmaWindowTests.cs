@@ -100,14 +100,19 @@ public class SigmaWindowTests
     [InlineData(16)]
     public void SigmaWindow_MovesOrdersAtPositiveZ(int window)
     {
-        // z = 1, unclipped: q_t = D_t + (S_t − S_{t−1}) with S_t = μ̂_t + σ̂_t, so the window enters the orders through the
-        // change in σ̂. Spot values w = 1: q(20) = 180 + 10 + 80 = 270, q(21) = 100 + (10 − 80) = 30, q(28) = 100 − 10 + 0 = 90,
-        // q(29) = 100 − 10 = 90. w = 8: q(20) = 190 + √(6400/8) = 218.2843.
+        // z = 1, unclipped, S_t = μ̂_t + σ̂_t, so the window enters the orders through the change in σ̂. Orders are whole units
+        // (DECISIONS C91): demand, μ̂ and the start IP = S_0 = 100 are integers, so IP after every order is ⌈S_t⌉ and
+        // q_t = D_t + ⌈S_t⌉ − ⌈S_{t−1}⌉ exactly (real-valued orders: D_t + S_t − S_{t−1}). ⌈·⌉ is taken with the same
+        // ε = 1e−9 as in the chain; the 1e−9 tolerance stays (whole units are exact in floating point). Spot values w = 1 (σ̂ = |e|
+        // is an integer, so rounding changes nothing): q(20) = 180 + 10 + 80 = 270, q(21) = 100 + (10 − 80) = 30,
+        // q(28) = 100 − 10 + 0 = 90, q(29) = 100 − 10 = 90. w = 8: q(20) = 180 + ⌈110 + √(6400/8)⌉ − 100 = 219
+        // (real-valued orders: 218.2843).
         var res = SerialChain.Run(ShockChain(window) with { Z = new double[] { 1 } }, ShockDemand());
         double MuHat(int t) => t >= 20 && t <= 27 ? 110 : 100;
+        double Ip(int t) => Math.Ceiling(MuHat(t) + ShockSigma(t, window) - 1e-9);
         for (int t = 1; t < 40; t++)
         {
-            double expected = ShockDemand()[t] + MuHat(t) - MuHat(t - 1) + ShockSigma(t, window) - ShockSigma(t - 1, window);
+            double expected = ShockDemand()[t] + Ip(t) - Ip(t - 1);
             Assert.InRange(res.Orders[0][t], expected - 1e-9, expected + 1e-9);
         }
 
@@ -119,7 +124,7 @@ public class SigmaWindowTests
 
         if (window == 8)
         {
-            Assert.InRange(res.Orders[0][20], 218.2843 - 5e-5, 218.2843 + 5e-5);
+            Assert.Equal(219.0, res.Orders[0][20]);
         }
     }
 

@@ -1,7 +1,7 @@
 using Bullwhip.Core.Chain;
 using Bullwhip.Core.Demand;
 using Bullwhip.Core.Rng;
-using Bullwhip.Core.Stats;
+using MathNet.Numerics.Distributions;
 
 namespace Bullwhip.Core.Validation;
 
@@ -18,7 +18,7 @@ public static class GateA
     /// <summary>Demand of replication rep (common random numbers across configurations).</summary>
     public static double[] Demand(int rep, int length, double mu, double rho, double sigma)
     {
-        var rng = new SplitMix64(SplitMix64.Derive(ChenSingleStageCheck.BaseSeed, (ulong)rep));
+        var rng = new RandomStream(RandomStream.Derive(ChenSingleStageCheck.BaseSeed, (ulong)rep));
         return Ar1Demand.Generate(length, mu, rho, sigma, rng);
     }
 
@@ -27,11 +27,11 @@ public static class GateA
 
     /// <summary>
     /// Lead-time seed of replication rep (plan §3: one demand stream and one lead-time stream per stage, all derived from
-    /// the fixed base seed); stage k then draws from SplitMix64.Derive(seed, k) (<see cref="ChainConfig.LeadTimeSeed"/>).
+    /// the fixed base seed); stage k then draws from RandomStream.Derive(seed, k) (<see cref="ChainConfig.LeadTimeSeed"/>).
     /// </summary>
     public static ulong LeadTimeSeed(int rep)
     {
-        return SplitMix64.Derive(SplitMix64.Derive(ChenSingleStageCheck.BaseSeed, (ulong)rep), LeadTimeStream);
+        return RandomStream.Derive(RandomStream.Derive(ChenSingleStageCheck.BaseSeed, (ulong)rep), LeadTimeStream);
     }
 
     /// <summary>Per-stage mean and standard error (over replications) of Bullwhip(k, Var(D)).</summary>
@@ -75,7 +75,7 @@ public static class GateA
 
     public static double BonferroniZ(int m)
     {
-        return Normal.Quantile(1.0 - Alpha / (2.0 * m));
+        return Normal.InvCDF(0.0, 1.0, 1.0 - Alpha / (2.0 * m));
     }
 
     /// <summary>
@@ -120,7 +120,35 @@ public static class GateA
     public static double NormalLoss(double k)
     {
         double phi = Math.Exp(-0.5 * k * k) / Math.Sqrt(2.0 * Math.PI);
-        return phi - k * (1.0 - Normal.Cdf(k));
+        return phi - k * (1.0 - Normal.CDF(0.0, 1.0, k));
+    }
+
+    /// <summary>Variance of the rounding overshoot U ~ Uniform[0, 1): 1/12 (<see cref="MeanOverOvershoot"/>).</summary>
+    public const double OvershootVariance = 1.0 / 12.0;
+
+    /// <summary>
+    /// E[f(U)] for the rounding overshoot U ~ Uniform[0, 1), by the midpoint rule on 1000 nodes (error at most
+    /// max|f″|/24·1e−6).
+    /// </summary>
+    /// <remarks>
+    /// Orders are rounded up to whole units (SerialChain.WholeUnits, DECISIONS C91), so after an order time the inventory
+    /// position is S + U with U = ⌈x⌉ − x ∈ [0, 1), x the raw order. Given the past, x contains the fresh demand of the
+    /// period, normal with standard deviation σ = 10 units or more, and the fractional part of a normal variable with
+    /// standard deviation s differs from uniform by at most 2·exp(−2π²s²) (Fourier series of the wrapped normal), below
+    /// 1e−800 here. So U is uniform on [0, 1) and independent of the past, and the overshoots of different order times are
+    /// independent. A closed form f(u) for real-valued orders with the inventory position raised by u then has the mean
+    /// E[f(U)]; for f monotone in u it lies between f(0) and f(1) whatever the distribution of U on [0, 1).
+    /// </remarks>
+    public static double MeanOverOvershoot(Func<double, double> f)
+    {
+        const int nodes = 1000;
+        double sum = 0.0;
+        for (int i = 0; i < nodes; i++)
+        {
+            sum += f((i + 0.5) / nodes);
+        }
+
+        return sum / nodes;
     }
 
     /// <summary>

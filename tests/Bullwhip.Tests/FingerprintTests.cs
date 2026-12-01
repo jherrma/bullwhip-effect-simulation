@@ -11,8 +11,8 @@ namespace Bullwhip.Tests;
 // The configurations use literal constants (not BaseCostModel) so that the hash does not depend on the cost-model code.
 public class FingerprintTests
 {
-    internal const string Expected = "146A9F6D96B9FEDE573D41781C990383972DC70A3D897B9CDE5E3594C5EB1789";
-    internal const string ExpectedInfoSharing = "E58F8ECCE194197D8EDC9B077AECC980E9BF270B88B442AAC330C7BCE532A3D4";
+    internal const string Expected = "2D645645BCE3965348B988B1ADD4CF11AC85FBE0D53BA97DA67023B732BBC9D9";
+    internal const string ExpectedInfoSharing = "EBE8552E6431362E8DAF1A833C1BD3CAE5071144ECC9420F222B138E8C3AA59A";
     private const int Replications = 5;
     private const int Length = 2200;
 
