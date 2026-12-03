@@ -67,7 +67,8 @@ public sealed class StageForecast
     /// Pre-fills the forecast with a constant per-period mean (plan S11). The stage's first bucket closes at its first
     /// order time t = phase and then covers (phase − R, phase], of which only periods 0..phase are real. The R − 1 − phase
     /// periods before t = 0 are history at the same mean, so the open bucket starts with that share. The first close is
-    /// then a full R-period bucket and mu-hat(0) = mu. R = 1 (phase 0): the share is 0 and nothing changes.
+    /// then a full R-period bucket. The forecast before the first observation is mu; the first order's mu-hat is the moving
+    /// average over p periods with the pre-start history at mu. R = 1 (phase 0): the share is 0 and nothing changes.
     /// Period counts: each prefilled bucket counts R periods, and the pre-start share counts R − 1 − phase periods in the
     /// open bucket (they are history at mu), so the first close has R periods like every other bucket.
     /// </summary>
