@@ -24,6 +24,20 @@ public enum SafetySource
     EwmaAbsError,
 }
 
+/// <summary>Demand forecast μ̂ of every stage.</summary>
+public enum ForecastMethod
+{
+    /// <summary>Moving average over the window p on R-period buckets (<see cref="Forecast.StageForecast"/>). The default.</summary>
+    MovingAverage,
+
+    /// <summary>
+    /// Exponential smoothing with the per-period constant <see cref="ChainConfig.ForecastSmoothing"/>
+    /// (<see cref="Forecast.StageExponentialSmoothing"/>; Chen, Ryan &amp; Simchi-Levi 2000, NRL 47, p. 271). With
+    /// <c>Safety = EstimatedError</c> or <c>KnownSigma</c> only, because the Chen and NRL σ̂ constants assume the moving average.
+    /// </summary>
+    ExponentialSmoothing,
+}
+
 /// <summary>
 /// Cover c of the order-up-to level S = c·μ̂ + z·σ̂ at R &gt; 1 (periods of mean demand). Derivations and the upstream rule of
 /// each option in <see cref="CoverRules"/>. At R = 1 every option equals the default (c = E[L]) and is ignored. The default
@@ -66,6 +80,16 @@ public sealed record ChainConfig
 
     /// <summary>Moving-average window p (must be a multiple of R).</summary>
     public int Window { get; init; } = 8;
+
+    /// <summary>Forecast of μ̂. Default: the moving average over <see cref="Window"/>.</summary>
+    public ForecastMethod ForecastMethod { get; init; } = ForecastMethod.MovingAverage;
+
+    /// <summary>
+    /// Per-period smoothing constant α ∈ (0, 2/(R + 1)] for <see cref="ForecastMethod.ExponentialSmoothing"/> (required there,
+    /// ignored otherwise). α = 2/(p + 1) has the mean data age (p − 1)/2 of MA(p). <see cref="Window"/> stays the default
+    /// σ̂ window (<see cref="SigmaWindow"/> null) and must still be a multiple of R.
+    /// </summary>
+    public double ForecastSmoothing { get; init; }
 
     /// <summary>
     /// Number of order-time errors in the RMS σ̂. Null: the forecast window p. Only with <c>Safety = EstimatedError</c> and

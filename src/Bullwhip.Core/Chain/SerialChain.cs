@@ -79,6 +79,7 @@ public static class SerialChain
         ValidateLeadTimes(cfg);
         ValidateInfoSharingSigma(cfg);
         ValidateSigmaWindow(cfg);
+        ValidateForecast(cfg);
         if (!(cfg.ShortageEscalation >= 0.0))
         {
             throw new ArgumentException("ChainConfig.ShortageEscalation (κ) must be ≥ 0.");
@@ -115,6 +116,28 @@ public static class SerialChain
         if (cfg.SigmaWindow is not null && (cfg.Safety != SafetySource.EstimatedError || cfg.ConstantMean != null))
         {
             throw new ArgumentException("ChainConfig.SigmaWindow needs Safety = EstimatedError and no ConstantMean.");
+        }
+    }
+
+    /// <summary>
+    /// Exponential smoothing needs α in (0, 2/(R + 1)] (<see cref="StageExponentialSmoothing"/>) and a σ̂ that does not assume
+    /// the moving average (the Chen and NRL constants are derived for MA(p)).
+    /// </summary>
+    private static void ValidateForecast(ChainConfig cfg)
+    {
+        if (cfg.ForecastMethod != ForecastMethod.ExponentialSmoothing)
+        {
+            return;
+        }
+
+        if (!(cfg.ForecastSmoothing > 0.0 && cfg.ForecastSmoothing <= StageExponentialSmoothing.MaxSmoothing(cfg.R)))
+        {
+            throw new ArgumentException("ForecastMethod.ExponentialSmoothing needs ForecastSmoothing α in (0, 2/(R + 1)].");
+        }
+
+        if (cfg.Safety is not (SafetySource.EstimatedError or SafetySource.KnownSigma))
+        {
+            throw new ArgumentException("ForecastMethod.ExponentialSmoothing needs Safety = EstimatedError or KnownSigma.");
         }
     }
 
@@ -305,7 +328,7 @@ public static class SerialChain
 
         // Forecasting: the input each stage forecasts from (its incoming demand, or POS demand under info sharing), and the
         // μ̂ used at each order time while σ̂ is estimated (NaN otherwise).
-        private readonly StageForecast[] _forecast;
+        private readonly IStageForecast[] _forecast;
         private readonly ErrorWindow[] _errorWindow;
         private readonly AbsErrorEwma[]? _absErrorEwma;
         private readonly double[][] _forecastInput;
@@ -353,7 +376,7 @@ public static class SerialChain
             CoverRule rule = ResolveCoverRule(cfg);
             _plan = Enumerable.Range(0, n).Select(k => PlanStage(cfg, k, _phases, _fixedLead[k], rule)).ToArray();
 
-            _forecast = Enumerable.Range(0, n).Select(_ => new StageForecast(_p, _r)).ToArray();
+            _forecast = Enumerable.Range(0, n).Select(_ => CreateForecast(cfg)).ToArray();
             _errorWindow = Enumerable.Range(0, n).Select(_ => new ErrorWindow(cfg.SigmaWindow ?? _p)).ToArray();
             _absErrorEwma = cfg.Safety == SafetySource.EwmaAbsError
                 ? Enumerable.Range(0, n).Select(_ => new AbsErrorEwma(cfg.AbsErrorSmoothing)).ToArray()
@@ -550,6 +573,14 @@ public static class SerialChain
                 ? fixedLead.Max()
                 : Enumerable.Range(0, kaplan.Length).Max(k => Math.Max((int)Math.Ceiling(cfg.LeadTimes[k]), kaplan[k].MaxLag + 1));
             return horizon + maxLead + 3;
+        }
+
+        /// <summary>The stage forecast of <see cref="ChainConfig.ForecastMethod"/>: MA(p) or exponential smoothing with α.</summary>
+        private static IStageForecast CreateForecast(ChainConfig cfg)
+        {
+            return cfg.ForecastMethod == ForecastMethod.ExponentialSmoothing
+                ? new StageExponentialSmoothing(cfg.ForecastSmoothing, cfg.R)
+                : new StageForecast(cfg.Window, cfg.R);
         }
 
         private static double[][] PerStage(int stages, int length, double initial)

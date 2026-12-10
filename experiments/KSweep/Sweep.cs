@@ -98,6 +98,12 @@ public sealed record Variant
 
     /// <summary>Forecast window p. Base value: null, which means <see cref="SweepSettings.Window"/> (p = 8).</summary>
     public int? ForecastWindow { get; init; } = null;
+
+    /// <summary>
+    /// Per-period smoothing constant α of an exponential-smoothing forecast (<see cref="ForecastMethod.ExponentialSmoothing"/>).
+    /// Base value: null, which means the moving average over the forecast window.
+    /// </summary>
+    public double? ForecastSmoothing { get; init; } = null;
 }
 
 /// <summary>

@@ -132,6 +132,8 @@ public sealed class ChainCostEvaluator
             InfoSharingSigmaFromIncomingOrders = v.InfoSharingSigmaFromIncomingOrders,
             SigmaWindow = v.SigmaWindow,
             Window = v.ForecastWindow ?? config.Window,
+            ForecastMethod = v.ForecastSmoothing is null ? config.ForecastMethod : ForecastMethod.ExponentialSmoothing,
+            ForecastSmoothing = v.ForecastSmoothing ?? config.ForecastSmoothing,
         };
     }
 }

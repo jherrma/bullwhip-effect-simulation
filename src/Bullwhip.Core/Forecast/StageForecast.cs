@@ -4,7 +4,7 @@ namespace Bullwhip.Core.Forecast;
 /// Moving-average demand forecast per period, on R-period buckets (plan R1). With R = 1 this is MA(p).
 /// Buckets close at the stage's order times. The mean is taken over the buckets available so far.
 /// </summary>
-public sealed class StageForecast
+public sealed class StageForecast : IStageForecast
 {
     private readonly double[] _buckets;
     private readonly int[] _periods; // real periods (observations) behind each closed bucket

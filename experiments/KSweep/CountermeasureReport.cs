@@ -1,12 +1,13 @@
 using Bullwhip.Core.Chain;
 using Bullwhip.Core.Costs;
+using Bullwhip.Core.Forecast;
 
 namespace KSweep;
 
 /// <summary>Registry of the countermeasure variants that the <c>countermeasure</c> mode can run.</summary>
 public static class Countermeasures
 {
-    private static readonly string[] KnownIds = { "base", "lt", "lt-dose", "is-f", "is-m", "is", "is-lt", "is-lt-parts", "maw", "bundle" };
+    private static readonly string[] KnownIds = { "base", "lt", "lt-dose", "is-f", "is-m", "is", "is-lt", "is-lt-parts", "maw", "es", "bundle" };
 
     /// <summary>The variants compared with the base for the countermeasure <paramref name="id"/>.</summary>
     public static IReadOnlyList<Variant> For(string id)
@@ -22,6 +23,7 @@ public static class Countermeasures
             "is-lt" => new[] { IsLt },
             "is-lt-parts" => new[] { IsF, LeadTime(1), IsLt },
             "maw" => new[] { 12, 16, 24, 32 }.Select(MovingAverage).ToArray(),
+            "es" => new[] { 12, 16, 24, 32 }.Select(ExponentialSmoothing).ToArray(),
             "bundle" => new[] { Bundle(32) },
             _ => throw new ArgumentException($"Unknown countermeasure id '{id}'. Known ids: {string.Join(", ", KnownIds)}.", nameof(id)),
         };
@@ -71,6 +73,24 @@ public static class Countermeasures
     /// value, so the variant differs from the base case in the forecast window only.
     /// </summary>
     private static Variant MovingAverage(int p) => new() { Name = $"ma p={p}", ForecastWindow = p, SigmaWindow = 8 };
+
+    /// <summary>
+    /// Exponential smoothing in place of the moving average (Chen, Ryan &amp; Simchi-Levi 2000, NRL 47, p. 271), at the mean
+    /// data age of MA(<paramref name="p"/>): MA(p) has mean age (p − 1)/2, ES (1 − α)/α, so α = 2/(p + 1). The variants
+    /// p = 12, 16, 24, 32 of "maw" give α = 0.154, 0.118, 0.080, 0.061. At R &gt; 1 the constant is applied per bucket with the
+    /// same mean age (<see cref="StageExponentialSmoothing"/>). The sigma-hat window is held at 8, as in
+    /// <see cref="MovingAverage"/>; the forecast window p = 8 of the base then only fixes the R grid.
+    /// </summary>
+    private static Variant ExponentialSmoothing(int p)
+    {
+        double alpha = StageExponentialSmoothing.SmoothingForWindow(p);
+        return new()
+        {
+            Name = $"es alpha={alpha.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)}",
+            ForecastSmoothing = alpha,
+            SigmaWindow = 8,
+        };
+    }
 
     /// <summary>
     /// Countermeasure 02: every link gets the dose <paramref name="w"/> (<see cref="LagPmfForW"/>). Above w = 0 the lead
