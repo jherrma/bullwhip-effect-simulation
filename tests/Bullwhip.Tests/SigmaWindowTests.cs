@@ -5,7 +5,7 @@ using Xunit.Abstractions;
 
 namespace Bullwhip.Tests;
 
-/// <summary>Countermeasure 04b (longer moving window): the separate σ̂ window SigmaWindow and the longer forecast window p (stories MAW-1, MAW-2).</summary>
+/// <summary>Countermeasure 03 (longer moving window): the separate σ̂ window SigmaWindow and the longer forecast window p (stories MAW-1, MAW-2).</summary>
 public class SigmaWindowTests
 {
     private readonly ITestOutputHelper _out;

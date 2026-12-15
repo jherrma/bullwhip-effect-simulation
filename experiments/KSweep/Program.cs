@@ -146,7 +146,7 @@ if (output != null)
     File.WriteAllLines(output, lines);
 }
 
-// Countermeasure 03 (id "ri") has its own runner; every other id goes through the variant registry.
+// Countermeasure 04, order intervals (id "ri"), has its own runner; every other id goes through the variant registry.
 void RunCountermeasure(string id, SweepSettings sweep)
 {
     if (id == "ri")
@@ -198,7 +198,7 @@ SweepSettings RatioSweep(double ratio)
 }
 
 // C87: BaseSweep(neg: false) with forecast window p and the sigma-hat window held at 8 order times (its base value at every R,
-// as in measure 04b); R runs through every divisor of p from 2 to p/2.
+// as in countermeasure 03); R runs through every divisor of p from 2 to p/2.
 SweepSettings WindowGridSweep(int p)
 {
     if (p < 4)

@@ -48,6 +48,7 @@ public static class Countermeasures
 
     private static readonly Variant IsF = new() { Name = "is-f", InfoSharing = true };
 
+    /// <summary>Countermeasure 06 (IS-M): information sharing with sigma-hat from the realised errors of the incoming orders.</summary>
     private static readonly Variant IsM = new() { Name = "is-m", InfoSharing = true, InfoSharingSigmaFromIncomingOrders = true };
 
     private static readonly Variant IsLt = new()
@@ -59,7 +60,7 @@ public static class Countermeasures
 
     /// <summary>
     /// The recommended bundle: information sharing (01, IS-F) with the lead-time dose w = 1 (02) and the forecast window p
-    /// (04b). The sigma-hat window stays at 8.
+    /// (03). The sigma-hat window stays at 8.
     /// </summary>
     private static Variant Bundle(int p) => new()
     {
@@ -70,10 +71,10 @@ public static class Countermeasures
         SigmaWindow = 8,
     };
 
-    /// <summary>Pair 01 + 04b: information sharing (IS-F) with the forecast window p (sigma-hat window held at 8).</summary>
+    /// <summary>Pair 01 + 03: information sharing (IS-F) with the forecast window p (sigma-hat window held at 8).</summary>
     private static Variant IsMa(int p) => new() { Name = $"is-f + ma p={p}", InfoSharing = true, ForecastWindow = p, SigmaWindow = 8 };
 
-    /// <summary>Pair 02 + 04b: lead-time dose w = 1 with the forecast window p (sigma-hat window held at 8).</summary>
+    /// <summary>Pair 02 + 03: lead-time dose w = 1 with the forecast window p (sigma-hat window held at 8).</summary>
     private static Variant LtMa(int p) => new()
     {
         Name = $"lt w=1 + ma p={p}",
@@ -83,13 +84,13 @@ public static class Countermeasures
     };
 
     /// <summary>
-    /// Countermeasure 04b: the forecast window grows to <paramref name="p"/>. The sigma-hat window is held at 8, the base
+    /// Countermeasure 03: the forecast window grows to <paramref name="p"/>. The sigma-hat window is held at 8, the base
     /// value, so the variant differs from the base case in the forecast window only.
     /// </summary>
     private static Variant MovingAverage(int p) => new() { Name = $"ma p={p}", ForecastWindow = p, SigmaWindow = 8 };
 
     /// <summary>
-    /// Exponential smoothing in place of the moving average (Chen, Ryan &amp; Simchi-Levi 2000, NRL 47, p. 271), at the mean
+    /// Countermeasure 05: exponential smoothing in place of the moving average (Chen, Ryan &amp; Simchi-Levi 2000, NRL 47, p. 271), at the mean
     /// data age of MA(<paramref name="p"/>): MA(p) has mean age (p − 1)/2, ES (1 − α)/α, so α = 2/(p + 1). The variants
     /// p = 12, 16, 24, 32 of "maw" give α = 0.154, 0.118, 0.080, 0.061. At R &gt; 1 the constant is applied per bucket with the
     /// same mean age (<see cref="StageExponentialSmoothing"/>). The sigma-hat window is held at 8, as in
