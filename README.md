@@ -25,8 +25,8 @@ Planung und Begründungen: `bullwhip-effekt/PLAN.md`, Entscheidungen: `bullwhip-
 ## Status
 
 - `dotnet build --no-incremental`: 0 Warnungen, 0 Fehler.
-- `dotnet test -c Release`: 263 von 263 Tests bestehen.
-- Gegenmaßnahmen (Lieferzeit-Dosis 02, Informationsweitergabe 01, Bestellintervalle 03, Prognosefenster 04b) sind umgesetzt und getestet.
+- `dotnet test -c Release`: alle Tests bestehen.
+- Gegenmaßnahmen (Informationsweitergabe 01, Lieferzeit-Dosis 02, Prognosefenster 03, Bestellintervalle 04, exponentielle Glättung 05, IS-M 06) sind umgesetzt und getestet.
 - Ergebnisse der Läufe: `bullwhip-effekt/simulation-outcome/` im Bachelorarbeit-Ordner.
 - Hash-Baselines (`FingerprintTests`): Änderungen nur mit Begründung in `DECISIONS.md` und neuem Fingerabdruck.
 
