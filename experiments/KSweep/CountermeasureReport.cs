@@ -7,7 +7,7 @@ namespace KSweep;
 /// <summary>Registry of the countermeasure variants that the <c>countermeasure</c> mode can run.</summary>
 public static class Countermeasures
 {
-    private static readonly string[] KnownIds = { "base", "lt", "lt-dose", "is-f", "is-m", "is", "is-lt", "is-lt-parts", "maw", "es", "bundle" };
+    private static readonly string[] KnownIds = { "base", "lt", "lt-dose", "is-f", "is-m", "is", "is-lt", "is-lt-parts", "maw", "es", "bundle", "is-ma", "lt-ma" };
 
     /// <summary>The variants compared with the base for the countermeasure <paramref name="id"/>.</summary>
     public static IReadOnlyList<Variant> For(string id)
@@ -25,6 +25,8 @@ public static class Countermeasures
             "maw" => new[] { 12, 16, 24, 32 }.Select(MovingAverage).ToArray(),
             "es" => new[] { 12, 16, 24, 32 }.Select(ExponentialSmoothing).ToArray(),
             "bundle" => new[] { Bundle(32) },
+            "is-ma" => new[] { IsMa(32) },
+            "lt-ma" => new[] { LtMa(32) },
             _ => throw new ArgumentException($"Unknown countermeasure id '{id}'. Known ids: {string.Join(", ", KnownIds)}.", nameof(id)),
         };
     }
@@ -63,6 +65,18 @@ public static class Countermeasures
     {
         Name = $"is-f + lt w=1 + ma p={p}",
         InfoSharing = true,
+        LagPmfPerStage = Enumerable.Repeat(0, 4).Select(_ => LagPmfForW(1)).ToArray(),
+        ForecastWindow = p,
+        SigmaWindow = 8,
+    };
+
+    /// <summary>Pair 01 + 04b: information sharing (IS-F) with the forecast window p (sigma-hat window held at 8).</summary>
+    private static Variant IsMa(int p) => new() { Name = $"is-f + ma p={p}", InfoSharing = true, ForecastWindow = p, SigmaWindow = 8 };
+
+    /// <summary>Pair 02 + 04b: lead-time dose w = 1 with the forecast window p (sigma-hat window held at 8).</summary>
+    private static Variant LtMa(int p) => new()
+    {
+        Name = $"lt w=1 + ma p={p}",
         LagPmfPerStage = Enumerable.Repeat(0, 4).Select(_ => LagPmfForW(1)).ToArray(),
         ForecastWindow = p,
         SigmaWindow = 8,
