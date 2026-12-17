@@ -5,7 +5,7 @@ using Xunit.Abstractions;
 
 namespace Bullwhip.Tests;
 
-/// <summary>Countermeasure 04 (smaller order intervals): the R dimension of the model against its closed forms (story RI-2).</summary>
+/// <summary>Countermeasure 05 (smaller order intervals): the R dimension of the model against its closed forms (story RI-2).</summary>
 public class OrderIntervalCountermeasureTests
 {
     private readonly ITestOutputHelper _out;

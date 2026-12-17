@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Bullwhip.Tests;
 
-/// <summary>Countermeasure 05: exponential-smoothing forecast (Chen, Ryan &amp; Simchi-Levi 2000, NRL 47, p. 271) and the countermeasure id "es".</summary>
+/// <summary>Countermeasure 04: exponential-smoothing forecast (Chen, Ryan &amp; Simchi-Levi 2000, NRL 47, p. 271) and the countermeasure id "es".</summary>
 public class ExponentialSmoothingTests
 {
     private const double Tolerance = 1e-12;

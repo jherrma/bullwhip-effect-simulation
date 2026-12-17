@@ -92,14 +92,21 @@ public static class DemandPatterns
 
     /// <summary>
     /// D_0 = m_0 without a draw; D_t = m_t + σ·N(0,1) for t = 1..length−1, the t-th normal of the replication stream (C52).
-    /// Stable is exactly <see cref="Ar1Demand.Generate"/> with ρ = 0, so all patterns share the noise of the base case
+    /// Stable is <see cref="Ar1Demand.Generate"/> with ρ = 0 clipped at 0 (D_t = max(0, μ + σ·ε_t)), so all patterns share the noise of the base case
     /// and Seasonal with A = 0 is bit-identical to Stable.
     /// </summary>
     public static double[] Generate(DemandPattern pattern, DemandPatternParameters p, int length, RandomStream rng)
     {
         if (pattern == DemandPattern.Stable)
         {
-            return Ar1Demand.Generate(length, p.Mu, 0.0, p.Sigma, rng);
+            // Iid normal demand cannot be negative: clip at 0 in every week (also warm-up). Non-negative draws stay unchanged.
+            var stable = Ar1Demand.Generate(length, p.Mu, 0.0, p.Sigma, rng);
+            for (int t = 0; t < stable.Length; t++)
+            {
+                stable[t] = Math.Max(0.0, stable[t]);
+            }
+
+            return stable;
         }
 
         var demand = new double[length];
@@ -115,4 +122,5 @@ public static class DemandPatterns
 
         return demand;
     }
+
 }

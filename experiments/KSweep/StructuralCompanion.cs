@@ -3,7 +3,7 @@ using System.Globalization;
 namespace KSweep;
 
 /// <summary>
-/// Structural companion run of countermeasures 02 and 04 (DECISIONS C59, C67, C68): demand without noise (sigma = 0, so
+/// Structural companion run of countermeasures 02 and 05 (DECISIONS C59, C67, C68): demand without noise (sigma = 0, so
 /// every week is exactly mu) and z = 0 at every stage, so the safety terms vanish and no search runs. What remains is the
 /// structural cost (cycle stock, pipeline, fixed order cost K, shortages from lead-time variation). Base and variants run on
 /// the same held-out replications (same lead-time streams), so the differences are paired.
@@ -57,13 +57,13 @@ public sealed class StructuralCompanionRunner
         }
     }
 
-    // Countermeasure 04: the cells (f, R) of the order-interval study at z = 0, the paired difference to R = 4 per f and the cheapest R per f.
+    // Countermeasure 05: the cells (f, R) of the order-interval study at z = 0, the paired difference to R = 4 per f and the cheapest R per f.
     private void RunOrderIntervals(Action<string> say)
     {
         var grid = new OrderCostCutSettings();
         var runner = new OrderIntervalRunner(_s, grid);
         string factors = string.Join(", ", grid.Factors.Select(f => f.ToString("F2", CultureInfo.InvariantCulture)));
-        Header("coordinated order intervals with K cut (countermeasure 04)", $"R = [{string.Join(", ", grid.Intervals)}], K scale f · s0 with f = [{factors}]", say);
+        Header("coordinated order intervals with K cut (countermeasure 05)", $"R = [{string.Join(", ", grid.Intervals)}], K scale f · s0 with f = [{factors}]", say);
         var cells = runner.Grid(_zero);
         foreach (var c in cells)
         {

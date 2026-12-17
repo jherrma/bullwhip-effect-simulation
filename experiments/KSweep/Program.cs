@@ -13,6 +13,7 @@ using KSweep;
 //        dotnet run -c Release --project experiments/KSweep -- base-kpi [output-file]      (DECISIONS C44)
 //        dotnet run -c Release --project experiments/KSweep -- ratio-scan <ratio> [output-file]   (k-base with shortage/holding ratio b/h₁ = <ratio> instead of 26)
 //        dotnet run -c Release --project experiments/KSweep -- r-grid-window <p> [output-file]   (DECISIONS C87: k-base at forecast window p, sigma-hat window 8, R = every divisor of p from 2 to p/2)
+//        dotnet run -c Release --project experiments/KSweep -- order-series <4-week-csv> [weekly-csv]   (figure 3.3: weekly and 4-week order series of one held-out replication)
 //        dotnet run -c Release --project experiments/KSweep -- countermeasure <id> [output-file]
 //        dotnet run -c Release --project experiments/KSweep -- countermeasure-smoke <id> [output-file]   (plumbing check only, 2 + 3 replications)
 //        dotnet run -c Release --project experiments/KSweep -- countermeasure-structural <id> [output-file]   (DECISIONS C59, C67, C68: sigma = 0, z = 0; ids lt, lt-dose, ri)
@@ -70,8 +71,8 @@ if (splitAt >= 0)
 string raw = args.Length > 0 ? args[0] : "";
 string baseName = raw.EndsWith("-bme", StringComparison.Ordinal) ? raw[..^4] : raw;
 bool bme = baseName != raw && baseName is "gate-b" or "upstream" or "larger-beta";
-string mode = bme ? baseName : raw is "gate-b" or "upstream" or "larger-beta" or "single-stage" or "base-kpi" or "countermeasure" or "countermeasure-smoke" or "countermeasure-structural" or "k-factor" or "k-bme-neg" or "gate-b-base" or "gate-b-base-neg" or "k-base" or "k-base-neg" or "ratio-scan" or "r-grid-window" ? raw : "k-sweep";
-string? output = args.Skip(mode == "k-sweep" ? 0 : mode is "k-factor" or "countermeasure" or "countermeasure-smoke" or "countermeasure-structural" or "ratio-scan" or "r-grid-window" ? 2 : 1).FirstOrDefault();
+string mode = bme ? baseName : raw is "gate-b" or "upstream" or "larger-beta" or "single-stage" or "base-kpi" or "order-series" or "countermeasure" or "countermeasure-smoke" or "countermeasure-structural" or "k-factor" or "k-bme-neg" or "gate-b-base" or "gate-b-base-neg" or "k-base" or "k-base-neg" or "ratio-scan" or "r-grid-window" ? raw : "k-sweep";
+string? output = args.Skip(mode == "k-sweep" ? 0 : mode is "k-factor" or "order-series" or "countermeasure" or "countermeasure-smoke" or "countermeasure-structural" or "ratio-scan" or "r-grid-window" ? 2 : 1).FirstOrDefault();
 demandOption.EnsureSupported(mode);
 negativeOrderOption.EnsureSupported(mode);
 if (!demandOption.IsDefault)
@@ -99,6 +100,9 @@ switch (mode)
         break;
     case "base-kpi":
         new BaseKpiReportRunner(BaseSweep(neg: false)).Run(Say);
+        break;
+    case "order-series":
+        OrderSeriesReport.Run(BaseSweep(neg: false), BaseSweep(neg: false).TestFirst, args[1], Say);
         break;
     case "countermeasure":
         RunCountermeasure(args[1], BaseSweep(neg: false));
@@ -146,7 +150,7 @@ if (output != null)
     File.WriteAllLines(output, lines);
 }
 
-// Countermeasure 04, order intervals (id "ri"), has its own runner; every other id goes through the variant registry.
+// Countermeasure 05, order intervals (id "ri"), has its own runner; every other id goes through the variant registry.
 void RunCountermeasure(string id, SweepSettings sweep)
 {
     if (id == "ri")

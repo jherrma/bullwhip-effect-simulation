@@ -71,7 +71,9 @@ public sealed class ChainCostEvaluator
     public double[] Demand(CostParameters costs, int rep)
     {
         int length = _settings.Warmup + _settings.Periods;
-        return _settings.Pattern == DemandPattern.Stable
+        // Stable with rho = 0 is the thesis demand D_t = max(0, mu + sigma*eps_t): same stream as GateA.Demand, clipped at 0.
+        // Stable with rho != 0 (AR(1) sensitivity) keeps the unclipped GateA path.
+        return _settings.Pattern == DemandPattern.Stable && _settings.Rho != 0.0
             ? GateA.Demand(rep, length, costs.Mu, _settings.Rho, Ar1Demand.InnovationSigma(_settings.Sigma, _settings.Rho))
             : PatternDemand(costs, rep, length);
     }

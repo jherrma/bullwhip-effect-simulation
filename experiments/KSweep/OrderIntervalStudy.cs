@@ -2,7 +2,7 @@ using Bullwhip.Core.Costs;
 
 namespace KSweep;
 
-/// <summary>Grid of the order-interval study (countermeasure 04): factors f that cut the fixed order cost K, and coordinated intervals R.</summary>
+/// <summary>Grid of the order-interval study (countermeasure 05): factors f that cut the fixed order cost K, and coordinated intervals R.</summary>
 public sealed record OrderCostCutSettings
 {
     /// <summary>Cut factors f applied to <see cref="CostParameters.OrderCostScale"/>. Must contain 1 (the base K).</summary>
@@ -16,7 +16,7 @@ public sealed record OrderCostCutSettings
 public sealed record OrderIntervalCell(double F, int R, double[] Z, KpiSample Kpi);
 
 /// <summary>
-/// Countermeasure 04, coordinated order intervals (RI-C): for every cut factor f and interval R the safety factors z are
+/// Countermeasure 05, coordinated order intervals (RI-C): for every cut factor f and interval R the safety factors z are
 /// searched on the training replications (C44) and the KPIs are measured on the held-out replications. K is cut through
 /// <see cref="CostParameters.OrderCostScale"/>. The cell (f = 1, R = 4) is the base case.
 /// </summary>
@@ -73,7 +73,7 @@ public sealed class OrderIntervalRunner
     public void Run(Action<string> say)
     {
         _say = say;
-        say("Order-interval study, coordinated R (countermeasure 04, RI-C)");
+        say("Order-interval study, coordinated R (countermeasure 05, RI-C)");
         say($"K scale s0 = {_scale:F4}, beta = {_s.Costs.UpstreamShortageMultiplier}, shortage/holding ratio {_s.Costs.ShortageToHoldingRatio}");
         say($"Factors f = [{string.Join(", ", _k.Factors.Select(f => f.ToString("F2")))}], intervals R = [{string.Join(", ", _k.Intervals)}]");
         say($"Training replications {_s.TrainFirst}..{_s.TrainFirst + _s.TrainReps - 1}, held-out {_s.TestFirst}..{_s.TestFirst + _s.TestReps - 1}, 95 % CI with t = {_s.T975}");

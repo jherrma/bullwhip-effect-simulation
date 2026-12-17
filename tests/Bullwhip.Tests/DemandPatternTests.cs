@@ -29,6 +29,21 @@ public class DemandPatternTests
         Assert.Equal(Mu, a[0]);
     }
 
+    // Stable demand is clipped at 0; non-negative draws are exactly the unclipped Ar1 (rho 0) values.
+    [Fact]
+    public void Stable_ClippedAtZero_AndUnchangedWhereNonNegative()
+    {
+        var p = new DemandPatternParameters { Sigma = 40 };
+        var clipped = DemandPatterns.Generate(DemandPattern.Stable, p, 2000, Rng(11));
+        var raw = Ar1Demand.Generate(2000, 100, 0, 40, Rng(11));
+        Assert.Contains(raw, x => x < 0);
+        for (int t = 0; t < raw.Length; t++)
+        {
+            Assert.True(clipped[t] >= 0);
+            Assert.Equal(raw[t] >= 0 ? raw[t] : 0.0, clipped[t]);
+        }
+    }
+
     // Seasonal: t = 13 is a quarter period, sin(pi/2) = 1, so m_13 = 100 * 1.2 = 120; t = 0 and 26 give 100.
     [Fact]
     public void Seasonal_QuarterPeriodPeak_Periodic_AndMeanOverYears()

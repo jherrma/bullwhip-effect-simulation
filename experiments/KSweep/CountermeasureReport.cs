@@ -90,7 +90,7 @@ public static class Countermeasures
     private static Variant MovingAverage(int p) => new() { Name = $"ma p={p}", ForecastWindow = p, SigmaWindow = 8 };
 
     /// <summary>
-    /// Countermeasure 05: exponential smoothing in place of the moving average (Chen, Ryan &amp; Simchi-Levi 2000, NRL 47, p. 271), at the mean
+    /// Countermeasure 04: exponential smoothing in place of the moving average (Chen, Ryan &amp; Simchi-Levi 2000, NRL 47, p. 271), at the mean
     /// data age of MA(<paramref name="p"/>): MA(p) has mean age (p − 1)/2, ES (1 − α)/α, so α = 2/(p + 1). The variants
     /// p = 12, 16, 24, 32 of "maw" give α = 0.154, 0.118, 0.080, 0.061. At R &gt; 1 the constant is applied per bucket with the
     /// same mean age (<see cref="StageExponentialSmoothing"/>). The sigma-hat window is held at 8, as in
