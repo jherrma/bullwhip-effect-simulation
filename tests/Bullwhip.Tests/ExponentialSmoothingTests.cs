@@ -154,11 +154,11 @@ public class ExponentialSmoothingTests
     }
 
     [Fact]
-    public void Registry_EsHasFourMeanAgeVariantsWithSigmaWindowEight()
+    public void Registry_EsHasFiveMeanAgeVariantsWithSigmaWindowEight()
     {
         var variants = Countermeasures.For("es");
-        Assert.Equal(new[] { "es alpha=0.154", "es alpha=0.118", "es alpha=0.080", "es alpha=0.061" }, variants.Select(v => v.Name).ToArray());
-        var windows = new[] { 12, 16, 24, 32 };
+        Assert.Equal(new[] { "es alpha=0.222", "es alpha=0.154", "es alpha=0.118", "es alpha=0.080", "es alpha=0.061" }, variants.Select(v => v.Name).ToArray());
+        var windows = new[] { 8, 12, 16, 24, 32 };
         for (int i = 0; i < variants.Count; i++)
         {
             Assert.Equal(2.0 / (windows[i] + 1), variants[i].ForecastSmoothing);
