@@ -7,7 +7,7 @@ namespace KSweep;
 /// <summary>Registry of the countermeasure variants that the <c>countermeasure</c> mode can run.</summary>
 public static class Countermeasures
 {
-    private static readonly string[] KnownIds = { "base", "lt", "lt-dose", "is-f", "is-m", "is", "is-lt", "is-lt-parts", "maw", "es", "bundle", "is-ma", "lt-ma" };
+    private static readonly string[] KnownIds = { "base", "lt", "lt-dose", "is-f", "is-m", "is", "is-lt", "is-lt-parts", "maw", "es", "bundle", "is-ma", "lt-ma", "is-es", "lt-es" };
 
     /// <summary>The variants compared with the base for the countermeasure <paramref name="id"/>.</summary>
     public static IReadOnlyList<Variant> For(string id)
@@ -27,6 +27,8 @@ public static class Countermeasures
             "bundle" => new[] { Bundle(32) },
             "is-ma" => new[] { IsMa(32) },
             "lt-ma" => new[] { LtMa(32) },
+            "is-es" => new[] { IsEs(8) },
+            "lt-es" => new[] { LtEs(8) },
             _ => throw new ArgumentException($"Unknown countermeasure id '{id}'. Known ids: {string.Join(", ", KnownIds)}.", nameof(id)),
         };
     }
@@ -82,6 +84,30 @@ public static class Countermeasures
         ForecastWindow = p,
         SigmaWindow = 8,
     };
+
+    /// <summary>
+    /// Pair 01 + 04: information sharing (IS-F) with exponential smoothing at the default window p = 8 (alpha = 0.222), sigma-hat window held at 8.
+    /// </summary>
+    private static Variant IsEs(int p)
+    {
+        double alpha = StageExponentialSmoothing.SmoothingForWindow(p);
+        return new() { Name = $"is-f + es alpha={alpha.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)}", InfoSharing = true, ForecastSmoothing = alpha, SigmaWindow = 8 };
+    }
+
+    /// <summary>
+    /// Pair 02 + 04: lead-time dose w = 1 with exponential smoothing at the default window p = 8 (alpha = 0.222), sigma-hat window held at 8.
+    /// </summary>
+    private static Variant LtEs(int p)
+    {
+        double alpha = StageExponentialSmoothing.SmoothingForWindow(p);
+        return new()
+        {
+            Name = $"lt w=1 + es alpha={alpha.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)}",
+            LagPmfPerStage = Enumerable.Repeat(0, 4).Select(_ => LagPmfForW(1)).ToArray(),
+            ForecastSmoothing = alpha,
+            SigmaWindow = 8,
+        };
+    }
 
     /// <summary>
     /// Countermeasure 03: the forecast window grows to <paramref name="p"/>. The sigma-hat window is held at 8, the base
