@@ -70,17 +70,56 @@ public class DemandPatternTests
         Assert.Equal(130.0, M(DemandPattern.Jump, 2199), 9);
     }
 
-    // Promotion: weeks 0-3 -> 150, weeks 4-11 -> 70, weeks 12-51 -> 100, every year (t = 52k + w).
+    // Promotion ("Black Week", start week 45): with u = t mod 52, weeks u = 45-48 -> 150, u = 49-51 and 0-4 -> 70 (the drop
+    // wraps around the year end), u = 5-44 -> 100, every year (t = 52k + u).
     [Theory]
     [InlineData(0)]
     [InlineData(3)]
     [InlineData(20)]
     public void Promotion_RepeatsEveryYear(int k)
     {
-        for (int w = 0; w < 52; w++)
+        for (int u = 0; u < 52; u++)
         {
+            double expected = u >= 45 && u <= 48 ? 150.0 : u >= 49 || u <= 4 ? 70.0 : 100.0;
+            Assert.Equal(expected, M(DemandPattern.Promotion, 52 * k + u), 9);
+        }
+    }
+
+    // Boundaries of the week-45 promotion: first and last promotion week, first drop week before and after the year end,
+    // last drop week and first normal week after the wrap-around; t = 0 lies inside the drop of the (virtual) year -1.
+    [Theory]
+    [InlineData(0, 70.0)]
+    [InlineData(4, 70.0)]
+    [InlineData(5, 100.0)]
+    [InlineData(44, 100.0)]
+    [InlineData(45, 150.0)]
+    [InlineData(48, 150.0)]
+    [InlineData(49, 70.0)]
+    [InlineData(51, 70.0)]
+    [InlineData(52, 70.0)]
+    [InlineData(56, 70.0)]
+    [InlineData(57, 100.0)]
+    [InlineData(97, 150.0)]
+    [InlineData(2177, 150.0)]
+    public void Promotion_StartsInWeek45_AndDropWrapsAroundYearEnd(int t, double expected)
+    {
+        Assert.Equal(45, P.PromoStart);
+        Assert.Equal(expected, M(DemandPattern.Promotion, t), 9);
+    }
+
+    // PromoStart = 0 restores the former profile (promotion in weeks 0-3, drop in weeks 4-11); a start beyond the period
+    // or a negative start gives the same phase as its residue mod PromoPeriod.
+    [Fact]
+    public void Promotion_StartParameter_ShiftsPhase()
+    {
+        var zero = P with { PromoStart = 0 };
+        for (int t = 0; t < 104; t++)
+        {
+            int w = t % 52;
             double expected = w < 4 ? 150.0 : w < 12 ? 70.0 : 100.0;
-            Assert.Equal(expected, M(DemandPattern.Promotion, 52 * k + w), 9);
+            Assert.Equal(expected, DemandPatterns.MeanProfile(DemandPattern.Promotion, zero, t), 9);
+            Assert.Equal(M(DemandPattern.Promotion, t), DemandPatterns.MeanProfile(DemandPattern.Promotion, P with { PromoStart = 45 + 52 }, t), 9);
+            Assert.Equal(M(DemandPattern.Promotion, t), DemandPatterns.MeanProfile(DemandPattern.Promotion, P with { PromoStart = 45 - 52 }, t), 9);
         }
     }
 
@@ -145,7 +184,8 @@ public class DemandPatternTests
         }
     }
 
-    // Non-default mu = 80: Seasonal Period 26 (t = 13 is a half period, t = 26 is full), Promotion period 40.
+    // Non-default mu = 80: Seasonal Period 26 (t = 13 is a half period, t = 26 is full), Promotion period 40 starting at 0;
+    // with start 35 in period 40 the promotion is weeks 35-38 and the drop wraps from 39 to 6.
     [Fact]
     public void NonDefaultMuAndParameters_GiveHandComputableValues()
     {
@@ -156,7 +196,18 @@ public class DemandPatternTests
         Assert.Equal(80.0, DemandPatterns.MeanProfile(DemandPattern.Seasonal, s, 26), 9);
         Assert.Equal(DemandPatterns.MeanProfile(DemandPattern.Seasonal, s, 5), DemandPatterns.MeanProfile(DemandPattern.Seasonal, s, 31), 9);
 
-        var q = new DemandPatternParameters { Mu = 80, PromoPeriod = 40 };
+        var r = new DemandPatternParameters { Mu = 80, PromoPeriod = 40, PromoStart = 35 };
+        for (int k = 0; k < 3; k++)
+        {
+            Assert.Equal(80.0, DemandPatterns.MeanProfile(DemandPattern.Promotion, r, 40 * k + 34), 9);
+            Assert.Equal(120.0, DemandPatterns.MeanProfile(DemandPattern.Promotion, r, 40 * k + 35), 9);
+            Assert.Equal(120.0, DemandPatterns.MeanProfile(DemandPattern.Promotion, r, 40 * k + 38), 9);
+            Assert.Equal(56.0, DemandPatterns.MeanProfile(DemandPattern.Promotion, r, 40 * k + 39), 9);
+            Assert.Equal(56.0, DemandPatterns.MeanProfile(DemandPattern.Promotion, r, 40 * k + 46), 9);
+            Assert.Equal(80.0, DemandPatterns.MeanProfile(DemandPattern.Promotion, r, 40 * k + 47), 9);
+        }
+
+        var q = new DemandPatternParameters { Mu = 80, PromoPeriod = 40, PromoStart = 0 };
         for (int k = 0; k < 3; k++)
         {
             Assert.Equal(120.0, DemandPatterns.MeanProfile(DemandPattern.Promotion, q, 40 * k + 3), 9);

@@ -17,8 +17,10 @@ public enum DemandPattern
 /// Stable: m_t = μ. Seasonal: m_t = μ(1 + A·sin(2πt/Period)).
 /// Trend: m_t = μ for t &lt; T0, else μ + g(t − T0) with g = (TrendEndFactor − 1)·μ / (TrendEndTime − T0)
 /// (so m = TrendEndFactor·μ at t = TrendEndTime = warm-up + measurement = 2200; g = 0.025 at the defaults).
-/// Jump: m_t = μ(1 + J) for t ≥ TJ, else μ. Promotion, with w = t mod PromoPeriod: μ(1 + P) for w &lt; d,
-/// μ(1 − Q) for d ≤ w &lt; d + e, else μ.
+/// Jump: m_t = μ(1 + J) for t ≥ TJ, else μ. Promotion ("Black Week"), with the phase
+/// w = ((t − PromoStart) mod PromoPeriod + PromoPeriod) mod PromoPeriod (non-negative for every t):
+/// μ(1 + P) for w &lt; d, μ(1 − Q) for d ≤ w &lt; d + e, else μ. At the defaults the promotion runs in the weeks
+/// t mod 52 = 45..48 (+50 %), the drop in t mod 52 = 49..51 and 0..4 (−30 %), and the profile is μ in t mod 52 = 5..44.
 /// </summary>
 public sealed record DemandPatternParameters
 {
@@ -36,6 +38,9 @@ public sealed record DemandPatternParameters
     public double DropSize { get; init; } = 0.3;
     public int DropDuration { get; init; } = 8;
     public int PromoPeriod { get; init; } = 52;
+
+    /// <summary>Week (t mod PromoPeriod) in which the promotion phase starts; 45 is the "Black Week" sale.</summary>
+    public int PromoStart { get; init; } = 45;
 
     /// <summary>Trend slope g per week.</summary>
     public double TrendSlope => (TrendEndFactor - 1.0) * Mu / (TrendEndTime - TrendStart);
@@ -75,7 +80,8 @@ public static class DemandPatterns
 
     private static double Promotion(DemandPatternParameters p, int t)
     {
-        int w = t % p.PromoPeriod;
+        // Phase relative to the promotion start; the double modulo keeps w in 0..PromoPeriod−1 also for t < PromoStart.
+        int w = ((t - p.PromoStart) % p.PromoPeriod + p.PromoPeriod) % p.PromoPeriod;
         if (w < p.PromoDuration)
         {
             return p.Mu * (1.0 + p.PromoSize);

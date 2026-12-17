@@ -83,7 +83,7 @@ public sealed record DemandOption
             DemandPattern.Seasonal => $"A = {p.Amplitude:R}, period {p.Period}",
             DemandPattern.Trend => $"m = mu up to week {p.TrendStart}, then linear to {p.TrendEndFactor:R} mu at week {p.TrendEndTime}",
             DemandPattern.Jump => $"J = {p.JumpSize:R} from week {p.JumpTime}",
-            DemandPattern.Promotion => $"P = {p.PromoSize:R} for {p.PromoDuration} weeks, then Q = {p.DropSize:R} for {p.DropDuration} weeks, every {p.PromoPeriod} weeks",
+            DemandPattern.Promotion => $"P = {p.PromoSize:R} for {p.PromoDuration} weeks from week {p.PromoStart}, then Q = {p.DropSize:R} for {p.DropDuration} weeks, every {p.PromoPeriod} weeks",
             _ => $"AR(1), rho = {Rho:R}, stationary sigma held",
         };
         string name = Pattern == DemandPattern.Stable ? "stable" : $"pattern {Pattern}";
